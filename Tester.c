@@ -386,6 +386,7 @@ static int bgc_file_exists_local(const char *path) {
     return 1;
 }
 
+#if !BGC_DOS_TARGET && (BGC_WIN_ARCH != 16)
 static void launch_startup_mp4_if_present(BGC_Game *g, HWND hwnd) {
     if (!g || g->startup_mp4_played) return;
     g->startup_mp4_played = 1;
@@ -394,7 +395,6 @@ static void launch_startup_mp4_if_present(BGC_Game *g, HWND hwnd) {
         return;
     }
 
-#if !BGC_DOS_TARGET && (BGC_WIN_ARCH != 16)
     {
         int launched = 0;
         HMODULE h_shell = LoadLibraryA("shell32.dll");
@@ -424,10 +424,14 @@ static void launch_startup_mp4_if_present(BGC_Game *g, HWND hwnd) {
             }
         }
     }
-#else
-    (void)hwnd;
-#endif
 }
+#else
+static void launch_startup_mp4_if_present(BGC_Game *g, void *hwnd) {
+    (void)hwnd;
+    if (!g || g->startup_mp4_played) return;
+    g->startup_mp4_played = 1;
+}
+#endif
 
 /* ============================================================================
  * 1. BITMAP FONT & VGA PRIMITIVES
