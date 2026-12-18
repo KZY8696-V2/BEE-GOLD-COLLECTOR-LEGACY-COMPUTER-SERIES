@@ -2733,6 +2733,7 @@ static void render_main_menu(BGC_Game *g, void *hdc_ptr) {
 
 static void render_targets_info(BGC_Game *g, void *hdc_ptr) {
     char active_line[48];
+    char st_line[48];
     draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
     draw_box(g, hdc_ptr, 16, 12, 288, 172, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, 84, 18, "SUPPORTED TARGETS", C_VGA_BLACK);
@@ -2744,12 +2745,8 @@ static void render_targets_info(BGC_Game *g, void *hdc_ptr) {
     draw_str_5x7(g, hdc_ptr, 24, 76, "SMART/PH : WINMOBILE WINPHONE", C_VGA_BLACK);
     draw_str_5x7(g, hdc_ptr, 24, 90, "CLASSIC  : WIN 1.0 2.0 3.0 3.1", C_VGA_GRASS);
     draw_str_5x7(g, hdc_ptr, 24, 104, "DESKTOP  : DOS WIN32 WIN64", C_VGA_BLACK);
-    draw_str_5x7(g, hdc_ptr, 24, 118, "COINS:%d BARS:%d DODGE:%d", C_VGA_BLACK);
-    {
-        char st_line[48];
-        sprintf(st_line, "COINS:%d BARS:%d DODGE:%d", g->total_coins, g->total_bars, g->total_dodged);
-        draw_str_5x7(g, hdc_ptr, 24, 118, st_line, C_VGA_BLACK);
-    }
+    sprintf(st_line, "COINS:%d BARS:%d DODGE:%d", g->total_coins, g->total_bars, g->total_dodged);
+    draw_str_5x7(g, hdc_ptr, 24, 118, st_line, C_VGA_BLACK);
 
     draw_box(g, hdc_ptr, 84, 156, 152, 15, C_VGA_YELLOW, 1);
     draw_str_5x7(g, hdc_ptr, 92, 160, "> ENTER OR ESC BACK", C_VGA_BLACK);
