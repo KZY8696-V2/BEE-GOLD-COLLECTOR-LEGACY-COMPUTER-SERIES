@@ -1,20 +1,21 @@
 /* ============================================================================
- * BEE GOLD COLLECTOR v1.2.1R55 - 2026 KGAMER (VGA ONLY)
+ * BEE GOLD COLLECTOR v1.2.1R56 - 2026 KGAMER (MULTI-TARGET & EXPANDED EDITION)
+ * + TARGETS: DOS, WIN 1.0 / 2.0 / 3.0 / 3.1X / BOB / NT / 9X / XP+
+ * + MOBILE/EMBEDDED TARGETS: WIN CE, POCKET PC, WINDOWS PHONE, WINDOWS MOBILE
+ * + CONSOLE TARGETS: ORIGINAL XBOX (_XBOX) & SEGA DREAMCAST (SH4 / KOS)
  * + REVERTED EXTRA DIFFICULTY & APPLIED DIRECT +5.5% SPEED BOOST (1.055x)
  * + SMOOTH BEE VERTICAL SPEED & DAMPING FIX
- * + UNIFIED VGA BUFFER RENDERING (NO GDI BACKEND)
+ * + UNIFIED VGA BUFFER RENDERING (320x200)
  * + TWO SEPARATE COLOR TABLES FROM STANDARD WEB HEX CODES (BGR32 & RGB/BMP)
- * + BUILD-TIME SECRET KEY (BGC_VAULT_KEY)
+ * + BUILD-TIME SECRET KEY (BGC_VAULT_KEY) + BGCSCV.DAT + BGCOPT.DAT
  * + REPLAY RECORDING, VIDEO RECORDING TO FILE & SCREENSHOT (.BMP) EXPORT
  * + RUMBLE + DUALSENSE HAPTIC & LED LIGHTBAR
  * + UNIFIED MEDIA VAULT (PHOTO + REPLAY + VIDEO IN ONE SCREEN + SAVE TO DEVICE)
- * + MULTI-GOLD, SWARM BUGS & GOLD BAR COLLECTIBLE
+ * + MULTI-GOLD, SWARM BUGS, GOLD BAR & ACHIEVEMENT / TELEMETRY TRACKING
  * + HOLD + TAP SMOOTH ASCENT & FULL MAIN MENU MULTI-INPUT (MOUSE+KEY+PAD)
  * + GAME OVER AT PAUSE POSITION WITH RETRY & MAIN MENU BUTTONS
  * + BEERACE 2P SECOND CONTROLLER LOBBY & COMPACT SPLIT-SCREEN SPRITES
- * + SMOOTH MOUSE FOLLOW IN ALL MODES + SELECTABLE CTRL SOURCE + BGCOPT.DAT
- * + WIN 1.0 / 2.0 / 3.0 / 3.1X / BOB / NT 3.1 / MT 5.0 WORKSTATION & DOS
- * + STARTUP.MP4 LAUNCH AT BOOT (WITHOUT REMOVING ANYTHING)
+ * + SMOOTH MOUSE FOLLOW IN ALL MODES + SELECTABLE CTRL SOURCE + WIFI/IP SCORE
  * ============================================================================ */
 
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
@@ -22,6 +23,46 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+/* ============================================================================
+ * 0. PLATFORM, CONSOLE, MOBILE/CE & CLASSIC WINDOWS TARGET DETECTION
+ * ============================================================================ */
+
+#if defined(XBOX) || defined(_XBOX) || defined(_XBOX_VER)
+    #define BGC_XBOX_TARGET 1
+#else
+    #define BGC_XBOX_TARGET 0
+#endif
+
+#if defined(_DREAMCAST) || defined(__DREAMCAST__) || defined(__SH4__) || defined(_arch_sh4)
+    #define BGC_DREAMCAST_TARGET 1
+#else
+    #define BGC_DREAMCAST_TARGET 0
+#endif
+
+#if defined(_WIN32_WCE) || defined(UNDER_CE) || defined(WINCE)
+    #define BGC_WINCE_TARGET 1
+#else
+    #define BGC_WINCE_TARGET 0
+#endif
+
+#if defined(WIN32_PLATFORM_PSPC) || defined(WIN32_PLATFORM_WFSP) || defined(_POCKETPC) || defined(POCKETPC)
+    #define BGC_POCKETPC_TARGET 1
+#else
+    #define BGC_POCKETPC_TARGET 0
+#endif
+
+#if defined(WIN32_PLATFORM_WFSP) || defined(WINAPI_FAMILY_PHONE_APP) || defined(_WINPHONE) || defined(WP7) || defined(WP8)
+    #define BGC_WINPHONE_TARGET 1
+#else
+    #define BGC_WINPHONE_TARGET 0
+#endif
+
+#if defined(WIN32_PLATFORM_PSPC) || defined(_WINMOBILE) || (BGC_WINCE_TARGET && !BGC_WINPHONE_TARGET)
+    #define BGC_WINMOBILE_TARGET 1
+#else
+    #define BGC_WINMOBILE_TARGET 0
+#endif
 
 #if defined(__DJGPP__)
     #define BGC_DOS_TARGET 1
@@ -39,6 +80,20 @@
     #include <dos.h>
     #include <conio.h>
     #include <malloc.h>
+#elif BGC_DREAMCAST_TARGET
+    #define BGC_DOS_TARGET 0
+    #define BGC_DJGPP_TARGET 0
+    #define BGC_HAS_SOCKETS 0
+#elif BGC_WINCE_TARGET
+    #define BGC_DOS_TARGET 0
+    #define BGC_DJGPP_TARGET 0
+    #define BGC_HAS_SOCKETS 0
+    #include <windows.h>
+#elif BGC_XBOX_TARGET
+    #define BGC_DOS_TARGET 0
+    #define BGC_DJGPP_TARGET 0
+    #define BGC_HAS_SOCKETS 0
+    #include <xtl.h>
 #else
     #define BGC_DOS_TARGET 0
     #define BGC_DJGPP_TARGET 0
@@ -56,7 +111,7 @@
     #include <mmsystem.h>
 #endif
 
-#if !BGC_DOS_TARGET
+#if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET
     #if defined(_WIN64) || defined(__x86_64__) || defined(_M_X64)
         #define BGC_WIN_ARCH 64
     #elif defined(_WIN16) || defined(__WINDOWS_386__) || defined(_M_I86)
@@ -68,21 +123,69 @@
     #define BGC_WIN_ARCH 0
 #endif
 
+#if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH == 16)
+    #if defined(WINVER) && (WINVER < 0x0300)
+        #define BGC_CLASSIC_WIN1_2 1
+        #define BGC_CLASSIC_WIN3X  0
+    #elif defined(WINVER) && (WINVER < 0x0400)
+        #define BGC_CLASSIC_WIN1_2 0
+        #define BGC_CLASSIC_WIN3X  1
+    #else
+        #define BGC_CLASSIC_WIN1_2 0
+        #define BGC_CLASSIC_WIN3X  1
+    #endif
+#else
+    #define BGC_CLASSIC_WIN1_2 0
+    #define BGC_CLASSIC_WIN3X  0
+#endif
+
 #if BGC_DOS_TARGET || (BGC_WIN_ARCH == 16)
     #define BGC_IS_16BIT 1
 #else
     #define BGC_IS_16BIT 0
 #endif
 
+#if BGC_DOS_TARGET || BGC_DREAMCAST_TARGET || BGC_WINCE_TARGET || BGC_XBOX_TARGET
+    #define BGC_USE_CONSOLE_MAIN 1
+#else
+    #define BGC_USE_CONSOLE_MAIN 0
+#endif
+
+static const char *bgc_get_target_name(void) {
+#if BGC_XBOX_TARGET
+    return "XBOX";
+#elif BGC_DREAMCAST_TARGET
+    return "DREAMCAST";
+#elif BGC_WINPHONE_TARGET
+    return "WINPHONE";
+#elif BGC_POCKETPC_TARGET
+    return "POCKETPC";
+#elif BGC_WINMOBILE_TARGET
+    return "WINMOBILE";
+#elif BGC_WINCE_TARGET
+    return "WINCE";
+#elif BGC_DOS_TARGET
+    return "DOS VGA";
+#elif BGC_CLASSIC_WIN1_2
+    return "WIN 1.0/2.0";
+#elif BGC_CLASSIC_WIN3X
+    return "WIN 3.0/3.1X";
+#elif (BGC_WIN_ARCH == 64)
+    return "WIN64";
+#else
+    return "WIN32";
+#endif
+}
+
 /* %5.5 hiz carpani (1.055 = 1055 / 1000) */
 #define BGC_SPEED_NUM 1055l
 #define BGC_SPEED_DEN 1000l
 
-#define BGC_VERSION_STR "1.2.1R55"
-#define BGC_UPDATE_NAME "SPEED +5.5PCT"
+#define BGC_VERSION_STR "1.2.1R56"
+#define BGC_UPDATE_NAME "ALL-TARGETS +5.5PCT"
 
 #ifndef BGC_TITLE
-    #define BGC_TITLE "BEE GOLD COLLECTOR v1.2.1R55 (+5.5% SPEED) - 2026 KGAMER"
+    #define BGC_TITLE "BEE GOLD COLLECTOR v1.2.1R56 - 2026 KGAMER"
 #endif
 
 #ifndef BGC_VAULT_KEY
@@ -93,10 +196,6 @@
     #define BGC_OFFICIAL_FLAG 0
 #endif
 
-#ifndef BGC_STARTUP_MP4_FILE
-    #define BGC_STARTUP_MP4_FILE "STARTUP.MP4"
-#endif
-
 #define SCR_W 320
 #define SCR_H 200
 #define SCR_PIXELS ((unsigned long)SCR_W * (unsigned long)SCR_H)
@@ -104,14 +203,29 @@
 #define MAX_GOLDS 4
 #define MAX_BUGS  10
 
-#define VAULT_FILE      "BGCSCV.DAT"
-#define OPTIONS_FILE    "BGCOPT.DAT"
-#define REPLAY_FILE     "BGCRPL.RPL"
-#define VIDEO_FILE      "BGCVDO.VDO"
-#define SHOT_FILE       "BGCSHOT.BMP"
+#if BGC_WINCE_TARGET
+    #define VAULT_FILE      "\\BGCSCV.DAT"
+    #define OPTIONS_FILE    "\\BGCOPT.DAT"
+    #define REPLAY_FILE     "\\BGCRPL.RPL"
+    #define VIDEO_FILE      "\\BGCVDO.VDO"
+    #define SHOT_FILE       "\\BGCSHOT.BMP"
+#elif BGC_XBOX_TARGET
+    #define VAULT_FILE      "D:\\BGCSCV.DAT"
+    #define OPTIONS_FILE    "D:\\BGCOPT.DAT"
+    #define REPLAY_FILE     "D:\\BGCRPL.RPL"
+    #define VIDEO_FILE      "D:\\BGCVDO.VDO"
+    #define SHOT_FILE       "D:\\BGCSHOT.BMP"
+#else
+    #define VAULT_FILE      "BGCSCV.DAT"
+    #define OPTIONS_FILE    "BGCOPT.DAT"
+    #define REPLAY_FILE     "BGCRPL.RPL"
+    #define VIDEO_FILE      "BGCVDO.VDO"
+    #define SHOT_FILE       "BGCSHOT.BMP"
+#endif
+
 #define WIFI_SCORE_PORT 38696
 
-#if BGC_IS_16BIT
+#if BGC_IS_16BIT || BGC_WINCE_TARGET || BGC_DREAMCAST_TARGET
     #define MAX_REPLAY_FRAMES 200
     #define MAX_VIDEO_FRAMES  8
 #else
@@ -127,6 +241,7 @@
 #define SCREEN_BEERACE      5
 #define SCREEN_WIFI_SCORE   6
 #define SCREEN_MEDIA_VAULT  7
+#define SCREEN_TARGETS_INFO 8
 
 #define MEDIA_TAB_PHOTO  0
 #define MEDIA_TAB_REPLAY 1
@@ -145,7 +260,7 @@
 #define CTRL_SRC_KEYBOARD 2
 #define CTRL_SRC_GAMEPAD  3
 
-#define SETTINGS_COUNT 6
+#define SETTINGS_COUNT 7
 
 #define C_VGA_SKY     11
 #define C_VGA_GRASS   2
@@ -211,7 +326,7 @@ static const unsigned char g_rgb_table[16][3] = {
     { WEB_R(WEB_HEX_WING),   WEB_G(WEB_HEX_WING),   WEB_B(WEB_HEX_WING)   }  /* 15 */
 };
 
-#if !BGC_DOS_TARGET && (BGC_WIN_ARCH != 16)
+#if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH != 16)
 typedef struct {
     WORD wLeftMotorSpeed;
     WORD wRightMotorSpeed;
@@ -219,8 +334,6 @@ typedef struct {
 
 typedef DWORD (WINAPI *PFN_XInputSetState)(DWORD dwUserIndex, BGC_XINPUT_VIBRATION *pVibration);
 typedef BOOLEAN (WINAPI *PFN_HidD_SetOutputReport)(HANDLE HidDeviceObject, PVOID ReportBuffer, ULONG ReportBufferLength);
-typedef HINSTANCE (WINAPI *PFN_ShellExecuteA)(HWND hwnd, LPCSTR lpOperation, LPCSTR lpFile, LPCSTR lpParameters, LPCSTR lpDirectory, INT nShowCmd);
-typedef MCIERROR (WINAPI *PFN_mciSendStringA)(LPCSTR lpstrCommand, LPSTR lpstrReturnString, UINT uReturnLength, HWND hwndCallback);
 #endif
 
 typedef struct {
@@ -311,6 +424,11 @@ typedef struct {
     int score;
     int best_score;
     int last_score;
+    int total_coins;
+    int total_bars;
+    int total_dodged;
+    int achievement_mask;
+    int sound_enabled;
     int health;
     int game_over;
     int gameover_idx;
@@ -358,8 +476,6 @@ typedef struct {
     unsigned char led_g;
     unsigned char led_b;
 
-    int startup_mp4_played;
-
     int screen;
     int prev_screen;
     int menu_idx;
@@ -376,65 +492,7 @@ typedef struct {
 } BGC_Game;
 
 /* ============================================================================
- * 0. STARTUP.MP4 LAUNCH AT BOOT
- * ============================================================================ */
-
-static int bgc_file_exists_local(const char *path) {
-    FILE *fp = fopen(path, "rb");
-    if (!fp) return 0;
-    fclose(fp);
-    return 1;
-}
-
-#if !BGC_DOS_TARGET && (BGC_WIN_ARCH != 16)
-static void launch_startup_mp4_if_present(BGC_Game *g, HWND hwnd) {
-    if (!g || g->startup_mp4_played) return;
-    g->startup_mp4_played = 1;
-
-    if (!bgc_file_exists_local(BGC_STARTUP_MP4_FILE)) {
-        return;
-    }
-
-    {
-        int launched = 0;
-        HMODULE h_shell = LoadLibraryA("shell32.dll");
-        if (h_shell) {
-            PFN_ShellExecuteA pShellExecuteA = (PFN_ShellExecuteA)GetProcAddress(h_shell, "ShellExecuteA");
-            if (pShellExecuteA) {
-                HINSTANCE h_res = pShellExecuteA(hwnd, "open", BGC_STARTUP_MP4_FILE, NULL, NULL, SW_SHOWNORMAL);
-                if ((INT_PTR)h_res > 32) {
-                    launched = 1;
-                }
-            }
-            FreeLibrary(h_shell);
-        }
-
-        if (!launched) {
-            HMODULE h_winmm = LoadLibraryA("winmm.dll");
-            if (h_winmm) {
-                PFN_mciSendStringA pMciSendStringA = (PFN_mciSendStringA)GetProcAddress(h_winmm, "mciSendStringA");
-                if (pMciSendStringA) {
-                    char cmd[256];
-                    sprintf(cmd, "open \"%s\" type mpegvideo alias bgc_startup_mp4", BGC_STARTUP_MP4_FILE);
-                    if (pMciSendStringA(cmd, NULL, 0, NULL) == 0) {
-                        pMciSendStringA("play bgc_startup_mp4", NULL, 0, NULL);
-                    }
-                }
-                FreeLibrary(h_winmm);
-            }
-        }
-    }
-}
-#else
-static void launch_startup_mp4_if_present(BGC_Game *g, void *hwnd) {
-    (void)hwnd;
-    if (!g || g->startup_mp4_played) return;
-    g->startup_mp4_played = 1;
-}
-#endif
-
-/* ============================================================================
- * 1. BITMAP FONT & VGA PRIMITIVES
+ * 1. BITMAP FONT, AUDIO HOOKS & VGA PRIMITIVES
  * ============================================================================ */
 
 static unsigned char g_vga_buf[SCR_W * SCR_H];
@@ -468,6 +526,27 @@ static void bgc_dos_flush_vga(void) {
     }
 }
 #endif
+
+static void bgc_play_tone(const BGC_Game *g, int event_id) {
+    if (!g || !g->sound_enabled) return;
+#if BGC_DOS_TARGET
+    if (event_id == 1) { sound(980); delay(25); nosound(); }
+    else if (event_id == 2) { sound(1320); delay(45); nosound(); }
+    else if (event_id == 3) { sound(220); delay(55); nosound(); }
+#elif !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH != 16)
+    if (event_id == 1) MessageBeep(MB_OK);
+    else if (event_id == 3) MessageBeep(MB_ICONHAND);
+#else
+    (void)event_id;
+#endif
+}
+
+static void update_achievements(BGC_Game *g) {
+    if (g->total_coins >= 10) g->achievement_mask |= 1;
+    if (g->total_bars  >= 3)  g->achievement_mask |= 2;
+    if (g->best_score  >= 150) g->achievement_mask |= 4;
+    if (g->race_winner == 1)  g->achievement_mask |= 8;
+}
 
 static void alloc_media_buffers(BGC_Game *g) {
     int i;
@@ -561,12 +640,12 @@ static const unsigned char *get_font_rows(char ch) {
     }
 }
 
-#if !BGC_DOS_TARGET
+#if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET
 static unsigned int vga_to_bgr_u32(unsigned char idx) {
     return g_bgr32_table[idx & 0x0Fu];
 }
 
-#if (BGC_WIN_ARCH == 16)
+#if (BGC_WIN_ARCH == 16) || BGC_WINCE_TARGET
 static COLORREF vga_to_gdi_color(unsigned char idx) {
     const unsigned char *rgb = g_rgb_table[idx & 0x0Fu];
     return RGB(rgb[0], rgb[1], rgb[2]);
@@ -664,8 +743,10 @@ static void draw_str_5x7(const BGC_Game *g, void *hdc_ptr, int x, int y, const c
 }
 
 static void draw_update_footer(const BGC_Game *g, void *hdc_ptr) {
+    char buf[64];
     draw_box(g, hdc_ptr, 0, SCR_H - 10, SCR_W, 10, C_VGA_PANEL, 1);
-    draw_str_5x7(g, hdc_ptr, 6, SCR_H - 8, "V" BGC_VERSION_STR "  UPDATE NAMES: " BGC_UPDATE_NAME, C_VGA_BLACK);
+    sprintf(buf, "V" BGC_VERSION_STR " [%s] +5.5PCT", bgc_get_target_name());
+    draw_str_5x7(g, hdc_ptr, 6, SCR_H - 8, buf, C_VGA_BLACK);
 }
 
 static void blit_frame_to_screen(const BGC_Game *g, void *hdc_ptr, const unsigned char *frame) {
@@ -676,12 +757,18 @@ static void blit_frame_to_screen(const BGC_Game *g, void *hdc_ptr, const unsigne
 }
 
 /* ============================================================================
- * 2. RUMBLE + DUALSENSE HAPTIC & LED LIGHTBAR (WIN32+ / NT 5.0+ SAFE)
+ * 2. RUMBLE + DUALSENSE HAPTIC & LED LIGHTBAR
  * ============================================================================ */
 
 static void apply_rumble_and_dualsense(unsigned short left_val, unsigned short right_val,
                                        unsigned char r, unsigned char gr, unsigned char b) {
-#if !BGC_DOS_TARGET && (BGC_WIN_ARCH != 16) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0500)
+#if BGC_XBOX_TARGET
+    XINPUT_VIBRATION xv;
+    xv.wLeftMotorSpeed = left_val;
+    xv.wRightMotorSpeed = right_val;
+    XInputSetState(0, &xv);
+    (void)r; (void)gr; (void)b;
+#elif !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && (BGC_WIN_ARCH != 16) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0500)
     HMODULE h_xi = LoadLibraryA("xinput1_4.dll");
     if (!h_xi) h_xi = LoadLibraryA("xinput9_1_0.dll");
     if (!h_xi) h_xi = LoadLibraryA("xinput1_3.dll");
@@ -827,14 +914,14 @@ static unsigned int compute_options_tag(const unsigned char *opts, int count, un
 
 static void mark_file_hidden_if_possible(const char *path) {
     (void)path;
-#if !BGC_DOS_TARGET && (BGC_WIN_ARCH != 16)
+#if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH != 16)
     SetFileAttributesA(path, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_READONLY);
 #endif
 }
 
 static void unmark_readonly_for_write(const char *path) {
     (void)path;
-#if !BGC_DOS_TARGET && (BGC_WIN_ARCH != 16)
+#if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH != 16)
     SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL);
 #endif
 }
@@ -937,6 +1024,7 @@ static void record_score_secure(BGC_Game *g, int score) {
     if (score > g->best_score) {
         g->best_score = score;
     }
+    update_achievements(g);
     write_obfuscated_vault(g);
 }
 
@@ -956,8 +1044,9 @@ static void write_obfuscated_options(const BGC_Game *g) {
     raw[7] = (unsigned char)(g->mouse.follow_mode ? 1 : 0);
     raw[8] = (unsigned char)(g->mouse.act_as_pad2 ? 1 : 0);
     raw[9] = (unsigned char)(g->ctrl_source & 0x03);
+    raw[10] = (unsigned char)(g->sound_enabled ? 1 : 0);
 
-    tag = compute_options_tag(&raw[4], 6, seed);
+    tag = compute_options_tag(&raw[4], 7, seed);
     raw[12] = (unsigned char)(tag & 0xFFu);
     raw[13] = (unsigned char)((tag >> 8) & 0xFFu);
     raw[14] = (unsigned char)((tag >> 16) & 0xFFu);
@@ -985,6 +1074,7 @@ static void read_obfuscated_options(BGC_Game *g) {
     FILE *fp;
 
     g->backend = BACKEND_VGA;
+    g->sound_enabled = 1;
     fp = fopen(OPTIONS_FILE, "rb");
     if (!fp) return;
 
@@ -1006,7 +1096,7 @@ static void read_obfuscated_options(BGC_Game *g) {
                ((unsigned int)raw[13] << 8) |
                ((unsigned int)raw[14] << 16) |
                ((unsigned int)raw[15] << 24);
-    calc_tag = compute_options_tag(&raw[4], 6, seed);
+    calc_tag = compute_options_tag(&raw[4], 7, seed);
     if (read_tag != calc_tag) return;
 
     g->backend = BACKEND_VGA;
@@ -1015,6 +1105,7 @@ static void read_obfuscated_options(BGC_Game *g) {
     g->mouse.follow_mode = raw[7] ? 1 : 0;
     g->mouse.act_as_pad2 = raw[8] ? 1 : 0;
     if (raw[9] <= CTRL_SRC_GAMEPAD) g->ctrl_source = (int)raw[9];
+    g->sound_enabled = raw[10] ? 1 : 0;
 }
 
 /* ============================================================================
@@ -1381,7 +1472,7 @@ static void poll_legacy_mouse(BGC_Mouse *m) {
     finalize_mouse_frame(m);
 }
 
-#else
+#elif !BGC_DREAMCAST_TARGET && !BGC_XBOX_TARGET
 
 static void update_win_mouse_pos(BGC_Game *g, HWND hwnd, LPARAM lParam) {
     RECT rc;
@@ -1407,11 +1498,17 @@ static void update_win_mouse_pos(BGC_Game *g, HWND hwnd, LPARAM lParam) {
 }
 
 static void poll_legacy_mouse(BGC_Mouse *m) {
-#if (BGC_WIN_ARCH != 16)
+#if !BGC_WINCE_TARGET && (BGC_WIN_ARCH != 16)
     if (GetSystemMetrics(SM_MOUSEPRESENT) != 0) {
         m->available = 1;
     }
 #endif
+    finalize_mouse_frame(m);
+}
+
+#else
+
+static void poll_legacy_mouse(BGC_Mouse *m) {
     finalize_mouse_frame(m);
 }
 
@@ -1540,6 +1637,44 @@ static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
                      (buttons_mask & 0x02) ? 1 : 0,
                      (buttons_mask & 0x0C) ? 1 : 0,
                      (buttons_mask & 0x05) ? 1 : 0);
+}
+
+#elif BGC_XBOX_TARGET
+
+static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
+    XINPUT_STATE xs;
+    pad->dx = 0;
+    pad->dy = 0;
+    if (pad->nav_cooldown > 0) pad->nav_cooldown--;
+    memset(&xs, 0, sizeof(xs));
+    if (XInputGetState((DWORD)slot_idx, &xs) == ERROR_SUCCESS) {
+        WORD b = xs.Gamepad.wButtons;
+        SHORT ly = xs.Gamepad.sThumbLY;
+        SHORT lx = xs.Gamepad.sThumbLX;
+        pad->connected = 1;
+        if (lx < -12000 || (b & XINPUT_GAMEPAD_DPAD_LEFT)) pad->dx = -1;
+        else if (lx > 12000 || (b & XINPUT_GAMEPAD_DPAD_RIGHT)) pad->dx = 1;
+        if (ly > 12000 || (b & XINPUT_GAMEPAD_DPAD_UP)) pad->dy = -1;
+        else if (ly < -12000 || (b & XINPUT_GAMEPAD_DPAD_DOWN)) pad->dy = 1;
+        update_pad_edges(pad,
+                         (b & XINPUT_GAMEPAD_A) ? 1 : 0,
+                         (b & XINPUT_GAMEPAD_B) ? 1 : 0,
+                         (b & XINPUT_GAMEPAD_START) ? 1 : 0,
+                         (b & XINPUT_GAMEPAD_X) ? 1 : 0);
+    } else {
+        pad->connected = 0;
+        update_pad_edges(pad, 0, 0, 0, 0);
+    }
+}
+
+#elif BGC_DREAMCAST_TARGET || BGC_WINCE_TARGET
+
+static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
+    (void)slot_idx;
+    pad->dx = 0;
+    pad->dy = 0;
+    if (pad->nav_cooldown > 0) pad->nav_cooldown--;
+    update_pad_edges(pad, 0, 0, 0, 0);
 }
 
 #else
@@ -2013,12 +2148,15 @@ static void step_racer(BGC_Game *g, Racer *r, int pane_w, int pane_h, int x_offs
         int g_spd = (int)(((long)(4 + (i % 2)) * BGC_SPEED_NUM) / BGC_SPEED_DEN) + (int)world_move;
         r->gold_x[i] -= g_spd;
         if (r->gold_x[i] < 6) {
+            g->total_dodged++;
             spawn_racer_gold_slot(r, i, pane_w, pane_h, seed_offset + (int)g->tick);
         }
         if (abs(r->x - r->gold_x[i]) < 10 && abs(r->y - r->gold_y[i]) < 10) {
             r->score += 10;
+            if (!is_p2) g->total_coins++;
             r->health += 15;
             if (r->health > 100) r->health = 100;
+            bgc_play_tone(g, 1);
             trigger_rumble_and_led(g, 14000, 14000, 2, 255, 215, 0);
             spawn_racer_gold_slot(r, i, pane_w, pane_h, seed_offset + (int)g->tick);
         }
@@ -2034,9 +2172,11 @@ static void step_racer(BGC_Game *g, Racer *r, int pane_w, int pane_h, int x_offs
             r->gold_bar_active = 0;
         } else if (abs(r->x - r->gold_bar_x) < 11 && abs(r->y - r->gold_bar_y) < 10) {
             r->score += 30;
+            if (!is_p2) g->total_bars++;
             r->health += 25;
             if (r->health > 100) r->health = 100;
             r->gold_bar_active = 0;
+            bgc_play_tone(g, 2);
             trigger_rumble_and_led(g, 26000, 26000, 4, 255, 235, 30);
         }
     }
@@ -2058,10 +2198,12 @@ static void step_racer(BGC_Game *g, Racer *r, int pane_w, int pane_h, int x_offs
             if (r->bug_y[i] > pane_h - 25) r->bug_y[i] = pane_h - 25;
         }
         if (r->bug_x[i] < 6) {
+            g->total_dodged++;
             spawn_racer_bug_slot(r, i, pane_w, pane_h, seed_offset + (int)g->tick);
         }
         if (abs(r->x - r->bug_x[i]) < 10 && abs(r->y - r->bug_y[i]) < 10) {
             r->health -= 35;
+            bgc_play_tone(g, 3);
             trigger_rumble_and_led(g, 48000, 48000, 5, 240, 25, 25);
             spawn_racer_bug_slot(r, i, pane_w, pane_h, seed_offset + (int)g->tick);
             if (r->health <= 0) {
@@ -2121,12 +2263,15 @@ static void step_single_game(BGC_Game *g) {
         int g_spd = (int)(((long)(4 + (i % 2)) * BGC_SPEED_NUM) / BGC_SPEED_DEN);
         g->gold_x[i] -= g_spd;
         if (g->gold_x[i] < 8) {
+            g->total_dodged++;
             spawn_single_gold_slot(g, i);
         }
         if (abs(g->bee_x - g->gold_x[i]) < 13 && abs(g->bee_y - g->gold_y[i]) < 13) {
             g->score += 10;
+            g->total_coins++;
             g->health += 15;
             if (g->health > 100) g->health = 100;
+            bgc_play_tone(g, 1);
             trigger_rumble_and_led(g, 14000, 14000, 2, 255, 215, 0);
             spawn_single_gold_slot(g, i);
         }
@@ -2142,9 +2287,11 @@ static void step_single_game(BGC_Game *g) {
             g->gold_bar_active = 0;
         } else if (abs(g->bee_x - g->gold_bar_x) < 15 && abs(g->bee_y - g->gold_bar_y) < 13) {
             g->score += 30;
+            g->total_bars++;
             g->health += 25;
             if (g->health > 100) g->health = 100;
             g->gold_bar_active = 0;
+            bgc_play_tone(g, 2);
             trigger_rumble_and_led(g, 28000, 28000, 4, 255, 235, 30);
         }
     }
@@ -2166,10 +2313,12 @@ static void step_single_game(BGC_Game *g) {
             if (g->bug_y[i] > SCR_H - 28) g->bug_y[i] = SCR_H - 28;
         }
         if (g->bug_x[i] < 8) {
+            g->total_dodged++;
             spawn_single_bug_slot(g, i);
         }
         if (abs(g->bee_x - g->bug_x[i]) < 13 && abs(g->bee_y - g->bug_y[i]) < 13) {
             g->health -= 35;
+            bgc_play_tone(g, 3);
             trigger_rumble_and_led(g, 48000, 48000, 5, 240, 25, 25);
             spawn_single_bug_slot(g, i);
             if (g->health <= 0) {
@@ -2219,7 +2368,7 @@ static void step_world(BGC_Game *g) {
 }
 
 /* ============================================================================
- * 9. UNIFIED MEDIA VAULT (PHOTO + REPLAY + VIDEO IN ONE SCREEN)
+ * 9. UNIFIED MEDIA VAULT, MENUS & TARGET MATRIX
  * ============================================================================ */
 
 static void sync_media_tab_state(BGC_Game *g) {
@@ -2310,6 +2459,8 @@ static void toggle_setting_item(BGC_Game *g) {
     } else if (g->settings_idx == 4) {
         g->mouse.act_as_pad2 = g->mouse.act_as_pad2 ? 0 : 1;
     } else if (g->settings_idx == 5) {
+        g->sound_enabled = g->sound_enabled ? 0 : 1;
+    } else if (g->settings_idx == 6) {
         g->screen = g->prev_screen;
     }
     write_obfuscated_options(g);
@@ -2333,7 +2484,10 @@ static void activate_main_item(BGC_Game *g, int *running) {
         g->prev_screen = SCREEN_MAIN_MENU;
         g->settings_idx = 0;
         g->screen = SCREEN_SETTINGS;
-    } else if (g->menu_idx == 6 && running) {
+    } else if (g->menu_idx == 6) {
+        g->prev_screen = SCREEN_MAIN_MENU;
+        g->screen = SCREEN_TARGETS_INFO;
+    } else if (g->menu_idx == 7 && running) {
         *running = 0;
     }
 }
@@ -2357,9 +2511,9 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
 
     if (g->screen == SCREEN_MAIN_MENU) {
         int i;
-        for (i = 0; i < 7; i++) {
-            int y = 44 + i * 19;
-            if (point_in_box(m->x, m->y, 68, y - 3, 184, 13)) {
+        for (i = 0; i < 8; i++) {
+            int y = 42 + i * 17;
+            if (point_in_box(m->x, m->y, 68, y - 2, 184, 12)) {
                 g->menu_idx = i;
                 if (m->click_left) {
                     activate_main_item(g, running);
@@ -2481,7 +2635,7 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
     } else if (g->screen == SCREEN_SETTINGS) {
         int i;
         for (i = 0; i < SETTINGS_COUNT; i++) {
-            int y = 42 + i * 20;
+            int y = 38 + i * 19;
             if (point_in_box(m->x, m->y, 44, y - 2, 232, 12)) {
                 g->settings_idx = i;
                 if (m->click_left) {
@@ -2491,8 +2645,8 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
             }
         }
         if (m->click_right) g->screen = g->prev_screen;
-    } else if (g->screen == SCREEN_CONTROLS) {
-        if (m->click_left && point_in_box(m->x, m->y, 84, 150, 152, 15)) {
+    } else if (g->screen == SCREEN_CONTROLS || g->screen == SCREEN_TARGETS_INFO) {
+        if (m->click_left && point_in_box(m->x, m->y, 84, 156, 152, 15)) {
             g->screen = g->prev_screen;
         } else if (m->click_right) {
             g->screen = g->prev_screen;
@@ -2549,9 +2703,9 @@ static void render_gameover_at_pause_pos(const BGC_Game *g, void *hdc_ptr, const
 }
 
 static void render_main_menu(BGC_Game *g, void *hdc_ptr) {
-    const char *items[7] = {
+    const char *items[8] = {
         "START GAME", "BEERACE 2P", "WIFI SCORE",
-        "MEDIA VAULT", "CONTROLS", "SETTINGS", "EXIT"
+        "MEDIA VAULT", "CONTROLS", "SETTINGS", "PLATFORMS", "EXIT"
     };
     char best_line[48];
     int i;
@@ -2560,20 +2714,45 @@ static void render_main_menu(BGC_Game *g, void *hdc_ptr) {
     draw_cartoon_bee(g, hdc_ptr, 28, 40, g->tick);
     draw_black_bug(g, hdc_ptr, 292, 42, g->tick);
 
-    draw_box(g, hdc_ptr, 54, 10, 212, 176, C_VGA_PANEL, 1);
-    draw_str_5x7(g, hdc_ptr, 62, 14, "BEE GOLD V" BGC_VERSION_STR " - " BGC_UPDATE_NAME, C_VGA_BLACK);
-    draw_str_5x7(g, hdc_ptr, 122, 23, "2026 KGAMER", C_VGA_BLACK);
-    sprintf(best_line, "BEST:%d LAST:%d", g->best_score, g->last_score);
-    draw_str_5x7(g, hdc_ptr, 84, 32, best_line, C_VGA_RED);
+    draw_box(g, hdc_ptr, 54, 8, 212, 180, C_VGA_PANEL, 1);
+    draw_str_5x7(g, hdc_ptr, 62, 12, "BEE GOLD V" BGC_VERSION_STR " - 2026 KGAMER", C_VGA_BLACK);
+    sprintf(best_line, "BEST:%d LAST:%d ACH:%d", g->best_score, g->last_score, g->achievement_mask);
+    draw_str_5x7(g, hdc_ptr, 72, 24, best_line, C_VGA_RED);
 
-    for (i = 0; i < 7; i++) {
-        int y = 44 + i * 19;
+    for (i = 0; i < 8; i++) {
+        int y = 42 + i * 17;
         if (g->menu_idx == i) {
-            draw_box(g, hdc_ptr, 68, y - 3, 184, 13, C_VGA_YELLOW, 1);
+            draw_box(g, hdc_ptr, 68, y - 2, 184, 12, C_VGA_YELLOW, 1);
             draw_str_5x7(g, hdc_ptr, 74, y, ">", C_VGA_BLACK);
         }
         draw_str_5x7(g, hdc_ptr, 86, y, items[i], C_VGA_BLACK);
     }
+    draw_update_footer(g, hdc_ptr);
+    draw_mouse_cursor(g, hdc_ptr);
+}
+
+static void render_targets_info(BGC_Game *g, void *hdc_ptr) {
+    char active_line[48];
+    draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
+    draw_box(g, hdc_ptr, 16, 12, 288, 172, C_VGA_PANEL, 1);
+    draw_str_5x7(g, hdc_ptr, 84, 18, "SUPPORTED TARGETS", C_VGA_BLACK);
+
+    sprintf(active_line, "ACTIVE BUILD: %s", bgc_get_target_name());
+    draw_str_5x7(g, hdc_ptr, 24, 32, active_line, C_VGA_RED);
+    draw_str_5x7(g, hdc_ptr, 24, 48, "CONSOLES : XBOX, DREAMCAST", C_VGA_BLACK);
+    draw_str_5x7(g, hdc_ptr, 24, 62, "MOBILE/CE: WINCE POCKETPC", C_VGA_BLACK);
+    draw_str_5x7(g, hdc_ptr, 24, 76, "SMART/PH : WINMOBILE WINPHONE", C_VGA_BLACK);
+    draw_str_5x7(g, hdc_ptr, 24, 90, "CLASSIC  : WIN 1.0 2.0 3.0 3.1", C_VGA_GRASS);
+    draw_str_5x7(g, hdc_ptr, 24, 104, "DESKTOP  : DOS WIN32 WIN64", C_VGA_BLACK);
+    draw_str_5x7(g, hdc_ptr, 24, 118, "COINS:%d BARS:%d DODGE:%d", C_VGA_BLACK);
+    {
+        char st_line[48];
+        sprintf(st_line, "COINS:%d BARS:%d DODGE:%d", g->total_coins, g->total_bars, g->total_dodged);
+        draw_str_5x7(g, hdc_ptr, 24, 118, st_line, C_VGA_BLACK);
+    }
+
+    draw_box(g, hdc_ptr, 84, 156, 152, 15, C_VGA_YELLOW, 1);
+    draw_str_5x7(g, hdc_ptr, 92, 160, "> ENTER OR ESC BACK", C_VGA_BLACK);
     draw_update_footer(g, hdc_ptr);
     draw_mouse_cursor(g, hdc_ptr);
 }
@@ -2699,7 +2878,7 @@ static void render_controls(BGC_Game *g, void *hdc_ptr) {
 }
 
 static void render_settings(BGC_Game *g, void *hdc_ptr) {
-    char l_pau[48], l_spd[48], l_flw[48], l_src[48], l_mp2[48];
+    char l_pau[48], l_spd[48], l_flw[48], l_src[48], l_mp2[48], l_snd[48];
     const char *src_name = "AUTO";
     const char *rows[SETTINGS_COUNT];
     int i;
@@ -2713,20 +2892,22 @@ static void render_settings(BGC_Game *g, void *hdc_ptr) {
     sprintf(l_flw, "MSE FOLLOW: %s", g->mouse.follow_mode ? "ON" : "OFF");
     sprintf(l_src, "CTRL SRC  : %s", src_name);
     sprintf(l_mp2, "MSE AS PAD2: %s", g->mouse.act_as_pad2 ? "ON" : "OFF");
+    sprintf(l_snd, "SOUND     : %s", g->sound_enabled ? "ON" : "OFF");
 
     rows[0] = l_pau;
     rows[1] = l_spd;
     rows[2] = l_flw;
     rows[3] = l_src;
     rows[4] = l_mp2;
-    rows[5] = "BACK (SAVED TO BGCOPT.DAT)";
+    rows[5] = l_snd;
+    rows[6] = "BACK (SAVED TO BGCOPT.DAT)";
 
     draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
-    draw_box(g, hdc_ptr, 32, 22, 256, 156, C_VGA_PANEL, 1);
-    draw_str_5x7(g, hdc_ptr, 118, 28, "SETTINGS", C_VGA_BLACK);
+    draw_box(g, hdc_ptr, 32, 20, 256, 160, C_VGA_PANEL, 1);
+    draw_str_5x7(g, hdc_ptr, 118, 26, "SETTINGS", C_VGA_BLACK);
 
     for (i = 0; i < SETTINGS_COUNT; i++) {
-        int y = 42 + i * 20;
+        int y = 38 + i * 19;
         if (g->settings_idx == i) {
             draw_box(g, hdc_ptr, 44, y - 2, 232, 12, C_VGA_YELLOW, 1);
             draw_str_5x7(g, hdc_ptr, 50, y, ">", C_VGA_BLACK);
@@ -2836,6 +3017,10 @@ static void render_scene(BGC_Game *g, void *hdc_ptr) {
         render_controls(g, hdc_ptr);
         return;
     }
+    if (g->screen == SCREEN_TARGETS_INFO) {
+        render_targets_info(g, hdc_ptr);
+        return;
+    }
     if (g->screen == SCREEN_SETTINGS) {
         render_settings(g, hdc_ptr);
         return;
@@ -2882,7 +3067,7 @@ static void render_scene(BGC_Game *g, void *hdc_ptr) {
     capture_video_frame(g);
 }
 
-#if !BGC_DOS_TARGET && (BGC_WIN_ARCH != 16) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0400)
+#if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH != 16) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0400)
 static void poll_held_keyboard_win(BGC_Game *g) {
     int p1_dy = 0;
     int p2_dy = 0;
@@ -2941,8 +3126,8 @@ static void poll_dual_pads_and_apply(BGC_Game *g, int *running) {
 
     if (g->screen == SCREEN_MAIN_MENU) {
         if (g->pad1.dy != 0 && g->pad1.nav_cooldown == 0) {
-            if (g->pad1.dy < 0) g->menu_idx = (g->menu_idx + 6) % 7;
-            else if (g->pad1.dy > 0) g->menu_idx = (g->menu_idx + 1) % 7;
+            if (g->pad1.dy < 0) g->menu_idx = (g->menu_idx + 7) % 8;
+            else if (g->pad1.dy > 0) g->menu_idx = (g->menu_idx + 1) % 8;
             g->pad1.nav_cooldown = 7;
         }
         if (g->pad1.btn_confirm) activate_main_item(g, running);
@@ -3042,7 +3227,7 @@ static void poll_dual_pads_and_apply(BGC_Game *g, int *running) {
             g->pad1.nav_cooldown = 7;
         }
         if (g->pad1.btn_back) g->screen = g->prev_screen;
-    } else if (g->screen == SCREEN_CONTROLS) {
+    } else if (g->screen == SCREEN_CONTROLS || g->screen == SCREEN_TARGETS_INFO) {
         if (g->pad1.btn_confirm || g->pad1.btn_back || g->pad1.btn_pause) {
             g->screen = g->prev_screen;
         }
@@ -3053,7 +3238,7 @@ static void poll_dual_pads_and_apply(BGC_Game *g, int *running) {
 }
 
 /* ============================================================================
- * 10. DOS / FREEDOS (VGA MODE 13H) & WINDOWS 1.0..MT5.0/BOB (VGA BUFFER)
+ * 10. DOS / XBOX / DREAMCAST / WINCE / WIN1.0..WIN3.1X / WIN32+ ENTRYPOINTS
  * ============================================================================ */
 #if BGC_DOS_TARGET
 
@@ -3089,6 +3274,7 @@ int main(int argc, char **argv) {
     srand((unsigned int)time(NULL));
     memset(&game, 0, sizeof(game));
     game.host_is_p1 = 1;
+    game.sound_enabled = 1;
     init_mouse_state(&game.mouse);
     dos_init_mouse_driver(&game.mouse);
     strcpy(game.peer_ip, "192.168.1.16");
@@ -3107,7 +3293,6 @@ int main(int argc, char **argv) {
     bgc_dos_init_vram();
 #endif
     dos_set_video(0x13);
-    launch_startup_mp4_if_present(&game, NULL);
 
     while (running) {
         while (kbhit()) {
@@ -3120,8 +3305,8 @@ int main(int argc, char **argv) {
                     if (ext == 75) switch_media_tab(&game, -1);
                     if (ext == 77) switch_media_tab(&game,  1);
                 } else if (game.screen == SCREEN_MAIN_MENU) {
-                    if (ext == 72) game.menu_idx = (game.menu_idx + 6) % 7;
-                    if (ext == 80) game.menu_idx = (game.menu_idx + 1) % 7;
+                    if (ext == 72) game.menu_idx = (game.menu_idx + 7) % 8;
+                    if (ext == 80) game.menu_idx = (game.menu_idx + 1) % 8;
                 } else if (game.screen == SCREEN_PAUSED) {
                     if (ext == 72) game.pause_idx = (game.pause_idx + 2) % 3;
                     if (ext == 80) game.pause_idx = (game.pause_idx + 1) % 3;
@@ -3205,7 +3390,7 @@ int main(int argc, char **argv) {
                 } else if (game.screen == SCREEN_SETTINGS) {
                     if (ch == 13 || ch == ' ') toggle_setting_item(&game);
                     else if (ch == 27) game.screen = game.prev_screen;
-                } else if (game.screen == SCREEN_CONTROLS || game.screen == SCREEN_WIFI_SCORE) {
+                } else if (game.screen == SCREEN_CONTROLS || game.screen == SCREEN_WIFI_SCORE || game.screen == SCREEN_TARGETS_INFO) {
                     if (ch == 13 || ch == 27) game.screen = game.prev_screen;
                 }
             }
@@ -3228,7 +3413,45 @@ int main(int argc, char **argv) {
     bgc_dos_shutdown_vram();
 #endif
     dos_set_video(0x03);
-    printf("%s - BEST: %d\n", BGC_TITLE, game.best_score);
+    printf("%s [%s] - BEST: %d\n", BGC_TITLE, bgc_get_target_name(), game.best_score);
+    return 0;
+}
+
+#elif BGC_XBOX_TARGET || BGC_DREAMCAST_TARGET
+
+int main(int argc, char **argv) {
+    BGC_Game game;
+    int running = 1;
+    int i, frame_limit = 600;
+    (void)argc;
+    (void)argv;
+
+    srand((unsigned int)time(NULL));
+    memset(&game, 0, sizeof(game));
+    game.host_is_p1 = 1;
+    game.sound_enabled = 1;
+    init_mouse_state(&game.mouse);
+    strcpy(game.peer_ip, "192.168.1.16");
+    game.backend = BACKEND_VGA;
+    game.pause_style = PAUSE_STYLE_FULL;
+    game.ctrl_speed_mode = CTRL_SPEED_NORMAL;
+    game.ctrl_source = CTRL_SRC_GAMEPAD;
+    game.screen = SCREEN_MAIN_MENU;
+    read_obfuscated_vault(&game);
+    read_obfuscated_options(&game);
+    for (i = 0; i < MAX_GOLDS; i++) spawn_single_gold_slot(&game, i);
+    for (i = 0; i < MAX_BUGS;  i++) spawn_single_bug_slot(&game, i);
+    spawn_single_gold_bar(&game);
+
+    while (running && frame_limit-- > 0) {
+        poll_dual_pads_and_apply(&game, &running);
+        step_world(&game);
+        render_scene(&game, NULL);
+    }
+
+    write_obfuscated_options(&game);
+    apply_rumble_and_dualsense(0, 0, 0, 0, 0);
+    free_media_buffers(&game);
     return 0;
 }
 
@@ -3241,10 +3464,12 @@ static void init_vga_mode(BGC_Game *g, const char *cmd) {
     g->backend = BACKEND_VGA;
     read_obfuscated_options(g);
     g->backend = BACKEND_VGA;
+#if !BGC_WINCE_TARGET
     if (cmd && cmd[0] != '\0') {
         if (strstr(cmd, "--mouse-pad2-off") != NULL) g->mouse.act_as_pad2 = 0;
         else if (strstr(cmd, "--mouse-pad2") != NULL) g->mouse.act_as_pad2 = 1;
     }
+#endif
 }
 
 static void blit_vga_buffer_to_gdi(HDC hdc, const RECT *rc) {
@@ -3252,7 +3477,7 @@ static void blit_vga_buffer_to_gdi(HDC hdc, const RECT *rc) {
     int ch = rc->bottom - rc->top;
     if (cw <= 0 || ch <= 0) return;
 
-#if (BGC_WIN_ARCH != 16)
+#if !BGC_WINCE_TARGET && (BGC_WIN_ARCH != 16)
     {
         BITMAPINFO bmi;
         unsigned int pixels[SCR_W * SCR_H];
@@ -3308,7 +3533,6 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 for (i = 0; i < MAX_GOLDS; i++) spawn_single_gold_slot(&g_win, i);
                 for (i = 0; i < MAX_BUGS;  i++) spawn_single_bug_slot(&g_win, i);
                 spawn_single_gold_bar(&g_win);
-                launch_startup_mp4_if_present(&g_win, hwnd);
                 SetTimer(hwnd, 1, 15, NULL);
             }
             return 0;
@@ -3342,7 +3566,7 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             return 0;
 
         case WM_TIMER:
-#if (BGC_WIN_ARCH != 16) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0400)
+#if !BGC_WINCE_TARGET && (BGC_WIN_ARCH != 16) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0400)
             poll_held_keyboard_win(&g_win);
 #endif
             apply_mouse_to_game(&g_win, &running);
@@ -3370,8 +3594,8 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 else if (wParam == 'C') save_screenshot_bmp(&g_win);
                 else if (wParam == VK_ESCAPE) g_win.screen = SCREEN_MAIN_MENU;
             } else if (g_win.screen == SCREEN_MAIN_MENU) {
-                if (wParam == VK_UP)   g_win.menu_idx = (g_win.menu_idx + 6) % 7;
-                if (wParam == VK_DOWN) g_win.menu_idx = (g_win.menu_idx + 1) % 7;
+                if (wParam == VK_UP)   g_win.menu_idx = (g_win.menu_idx + 7) % 8;
+                if (wParam == VK_DOWN) g_win.menu_idx = (g_win.menu_idx + 1) % 8;
                 if (wParam == VK_RETURN || wParam == VK_SPACE) activate_main_item(&g_win, &running);
                 if (!running) PostMessage(hwnd, WM_CLOSE, 0, 0);
             } else if (g_win.screen == SCREEN_PLAYING) {
@@ -3445,7 +3669,7 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                     toggle_setting_item(&g_win);
                 }
                 if (wParam == VK_ESCAPE) g_win.screen = g_win.prev_screen;
-            } else if (g_win.screen == SCREEN_CONTROLS) {
+            } else if (g_win.screen == SCREEN_CONTROLS || g_win.screen == SCREEN_TARGETS_INFO) {
                 if (wParam == VK_RETURN || wParam == VK_ESCAPE || wParam == VK_SPACE) {
                     g_win.screen = g_win.prev_screen;
                 }
@@ -3453,7 +3677,7 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 if (wParam == VK_RETURN) compare_score_over_wifi_ip(&g_win);
                 if (wParam == VK_ESCAPE) g_win.screen = g_win.prev_screen;
             }
-            
+
             InvalidateRect(hwnd, NULL, FALSE);
             return 0;
 
@@ -3476,7 +3700,9 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
     return DefWindowProc(hwnd, msg, wParam, lParam);
 }
 
-#if (BGC_WIN_ARCH == 16)
+#if BGC_WINCE_TARGET
+int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPWSTR lpCmd, int nShow)
+#elif (BGC_WIN_ARCH == 16)
 int PASCAL WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow)
 #else
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow)
@@ -3490,6 +3716,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow)
 
     memset(&g_win, 0, sizeof(g_win));
     g_win.host_is_p1 = 1;
+    g_win.sound_enabled = 1;
     init_mouse_state(&g_win.mouse);
     strcpy(g_win.peer_ip, "192.168.1.16");
     g_win.screen = SCREEN_MAIN_MENU;
@@ -3497,21 +3724,44 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow)
     g_win.ctrl_speed_mode = CTRL_SPEED_NORMAL;
     g_win.ctrl_source = CTRL_SRC_AUTO;
     read_obfuscated_vault(&g_win);
+#if BGC_WINCE_TARGET
+    init_vga_mode(&g_win, NULL);
+#else
     init_vga_mode(&g_win, lpCmd);
+#endif
 
     wc.style         = CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc   = BGC_WndProc;
     wc.cbClsExtra    = 0;
     wc.cbWndExtra    = 0;
     wc.hInstance     = hInst;
+#if BGC_WINCE_TARGET
+    wc.hIcon         = NULL;
+    wc.hCursor       = NULL;
+    wc.hbrBackground = (HBRUSH)GetStockObject(WHITE_BRUSH);
+    wc.lpszMenuName  = NULL;
+    wc.lpszClassName = TEXT("BGC_ClassicWinClass");
+#else
     wc.hIcon         = LoadIcon(NULL, IDI_APPLICATION);
     wc.hCursor       = LoadCursor(NULL, IDC_ARROW);
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     wc.lpszMenuName  = NULL;
     wc.lpszClassName = "BGC_ClassicWinClass";
+#endif
 
     if (!RegisterClass(&wc)) return 0;
 
+#if BGC_WINCE_TARGET
+    hwnd = CreateWindow(
+        TEXT("BGC_ClassicWinClass"),
+        TEXT(BGC_TITLE),
+        WS_VISIBLE | WS_POPUP,
+        0, 0,
+        GetSystemMetrics(SM_CXSCREEN),
+        GetSystemMetrics(SM_CYSCREEN),
+        NULL, NULL, hInst, NULL
+    );
+#else
     hwnd = CreateWindow(
         "BGC_ClassicWinClass",
         BGC_TITLE,
@@ -3520,10 +3770,10 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow)
         640, 400,
         NULL, NULL, hInst, NULL
     );
+#endif
 
     ShowWindow(hwnd, nShow);
     UpdateWindow(hwnd);
-    launch_startup_mp4_if_present(&g_win, hwnd);
 
     while (GetMessage(&msg, NULL, 0, 0)) {
         TranslateMessage(&msg);
