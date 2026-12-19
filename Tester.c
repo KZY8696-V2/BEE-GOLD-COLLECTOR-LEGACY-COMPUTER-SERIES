@@ -1,21 +1,5 @@
 /* ============================================================================
- * BEE GOLD COLLECTOR v1.2.1R56 - 2026 KGAMER (MULTI-TARGET & EXPANDED EDITION)
- * + TARGETS: DOS, WIN 1.0 / 2.0 / 3.0 / 3.1X / BOB / NT / 9X / XP+
- * + MOBILE/EMBEDDED TARGETS: WIN CE, POCKET PC, WINDOWS PHONE, WINDOWS MOBILE
- * + CONSOLE TARGETS: ORIGINAL XBOX (_XBOX) & SEGA DREAMCAST (SH4 / KOS)
- * + REVERTED EXTRA DIFFICULTY & APPLIED DIRECT +5.5% SPEED BOOST (1.055x)
- * + SMOOTH BEE VERTICAL SPEED & DAMPING FIX
- * + UNIFIED VGA BUFFER RENDERING (320x200)
- * + TWO SEPARATE COLOR TABLES FROM STANDARD WEB HEX CODES (BGR32 & RGB/BMP)
- * + BUILD-TIME SECRET KEY (BGC_VAULT_KEY) + BGCSCV.DAT + BGCOPT.DAT
- * + REPLAY RECORDING, VIDEO RECORDING TO FILE & SCREENSHOT (.BMP) EXPORT
- * + RUMBLE + DUALSENSE HAPTIC & LED LIGHTBAR
- * + UNIFIED MEDIA VAULT (PHOTO + REPLAY + VIDEO IN ONE SCREEN + SAVE TO DEVICE)
- * + MULTI-GOLD, SWARM BUGS, GOLD BAR & ACHIEVEMENT / TELEMETRY TRACKING
- * + HOLD + TAP SMOOTH ASCENT & FULL MAIN MENU MULTI-INPUT (MOUSE+KEY+PAD)
- * + GAME OVER AT PAUSE POSITION WITH RETRY & MAIN MENU BUTTONS
- * + BEERACE 2P SECOND CONTROLLER LOBBY & COMPACT SPLIT-SCREEN SPRITES
- * + SMOOTH MOUSE FOLLOW IN ALL MODES + SELECTABLE CTRL SOURCE + WIFI/IP SCORE
+ * BEE GOLD COLLECTOR v1.2.1R56 - 2026 KGAMER (UNIFIED + STARTUP VIDEO + BACK-MOVE)
  * ============================================================================ */
 
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
@@ -23,10 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-
-/* ============================================================================
- * 0. PLATFORM, CONSOLE, MOBILE/CE & CLASSIC WINDOWS TARGET DETECTION
- * ============================================================================ */
 
 #if defined(XBOX) || defined(_XBOX) || defined(_XBOX_VER)
     #define BGC_XBOX_TARGET 1
@@ -145,12 +125,6 @@
     #define BGC_IS_16BIT 0
 #endif
 
-#if BGC_DOS_TARGET || BGC_DREAMCAST_TARGET || BGC_WINCE_TARGET || BGC_XBOX_TARGET
-    #define BGC_USE_CONSOLE_MAIN 1
-#else
-    #define BGC_USE_CONSOLE_MAIN 0
-#endif
-
 static const char *bgc_get_target_name(void) {
 #if BGC_XBOX_TARGET
     return "XBOX";
@@ -177,12 +151,10 @@ static const char *bgc_get_target_name(void) {
 #endif
 }
 
-/* %5.5 hiz carpani (1.055 = 1055 / 1000) */
 #define BGC_SPEED_NUM 1055l
 #define BGC_SPEED_DEN 1000l
 
 #define BGC_VERSION_STR "1.2.1R56"
-#define BGC_UPDATE_NAME "ALL-TARGETS +5.5PCT"
 
 #ifndef BGC_TITLE
     #define BGC_TITLE "BEE GOLD COLLECTOR v1.2.1R56 - 2026 KGAMER"
@@ -192,16 +164,12 @@ static const char *bgc_get_target_name(void) {
     #define BGC_VAULT_KEY 0x13572468u
 #endif
 
-#ifndef BGC_OFFICIAL_FLAG
-    #define BGC_OFFICIAL_FLAG 0
-#endif
-
 #define SCR_W 320
 #define SCR_H 200
 #define SCR_PIXELS ((unsigned long)SCR_W * (unsigned long)SCR_H)
 
 #define MAX_GOLDS 4
-#define MAX_BUGS  10
+#define MAX_BUGS  8
 
 #if BGC_WINCE_TARGET
     #define VAULT_FILE      "\\BGCSCV.DAT"
@@ -209,18 +177,24 @@ static const char *bgc_get_target_name(void) {
     #define REPLAY_FILE     "\\BGCRPL.RPL"
     #define VIDEO_FILE      "\\BGCVDO.VDO"
     #define SHOT_FILE       "\\BGCSHOT.BMP"
+    #define STARTUP_VDO     "\\STARTUP.VDO"
+    #define STARTUP_MP4     "\\STARTUP.MP4"
 #elif BGC_XBOX_TARGET
     #define VAULT_FILE      "D:\\BGCSCV.DAT"
     #define OPTIONS_FILE    "D:\\BGCOPT.DAT"
     #define REPLAY_FILE     "D:\\BGCRPL.RPL"
     #define VIDEO_FILE      "D:\\BGCVDO.VDO"
     #define SHOT_FILE       "D:\\BGCSHOT.BMP"
+    #define STARTUP_VDO     "D:\\STARTUP.VDO"
+    #define STARTUP_MP4     "D:\\STARTUP.MP4"
 #else
     #define VAULT_FILE      "BGCSCV.DAT"
     #define OPTIONS_FILE    "BGCOPT.DAT"
     #define REPLAY_FILE     "BGCRPL.RPL"
     #define VIDEO_FILE      "BGCVDO.VDO"
     #define SHOT_FILE       "BGCSHOT.BMP"
+    #define STARTUP_VDO     "STARTUP.VDO"
+    #define STARTUP_MP4     "STARTUP.MP4"
 #endif
 
 #define WIFI_SCORE_PORT 38696
@@ -228,11 +202,14 @@ static const char *bgc_get_target_name(void) {
 #if BGC_IS_16BIT || BGC_WINCE_TARGET || BGC_DREAMCAST_TARGET
     #define MAX_REPLAY_FRAMES 200
     #define MAX_VIDEO_FRAMES  8
+    #define MAX_STARTUP_FRAMES 24
 #else
     #define MAX_REPLAY_FRAMES 600
     #define MAX_VIDEO_FRAMES  180
+    #define MAX_STARTUP_FRAMES 180
 #endif
 
+#define SCREEN_STARTUP      -1
 #define SCREEN_MAIN_MENU    0
 #define SCREEN_PLAYING      1
 #define SCREEN_PAUSED       2
@@ -272,7 +249,6 @@ static const char *bgc_get_target_name(void) {
 #define C_VGA_RED     4
 #define C_VGA_PANEL   7
 
-/* Standart Web Hex Kodlari (#RRGGBB) */
 #define WEB_HEX_BLACK   0x0C0C0Cu
 #define WEB_HEX_GRASS   0x228B22u
 #define WEB_HEX_RED     0xD22323u
@@ -289,41 +265,29 @@ static const char *bgc_get_target_name(void) {
 #define WEB_BGR32(hex)  ((unsigned int)WEB_B(hex) | ((unsigned int)WEB_G(hex) << 8) | ((unsigned int)WEB_R(hex) << 16))
 
 static const unsigned int g_bgr32_table[16] = {
-    WEB_BGR32(WEB_HEX_BLACK),  /* 0  */
-    WEB_BGR32(WEB_HEX_SKY),    /* 1  */
-    WEB_BGR32(WEB_HEX_GRASS),  /* 2  */
-    WEB_BGR32(WEB_HEX_SKY),    /* 3  */
-    WEB_BGR32(WEB_HEX_RED),    /* 4  */
-    WEB_BGR32(WEB_HEX_SKY),    /* 5  */
-    WEB_BGR32(WEB_HEX_TRUNK),  /* 6  */
-    WEB_BGR32(WEB_HEX_PANEL),  /* 7  */
-    WEB_BGR32(WEB_HEX_SKY),    /* 8  */
-    WEB_BGR32(WEB_HEX_SKY),    /* 9  */
-    WEB_BGR32(WEB_HEX_LEAF),   /* 10 */
-    WEB_BGR32(WEB_HEX_SKY),    /* 11 */
-    WEB_BGR32(WEB_HEX_SKY),    /* 12 */
-    WEB_BGR32(WEB_HEX_SKY),    /* 13 */
-    WEB_BGR32(WEB_HEX_YELLOW), /* 14 */
-    WEB_BGR32(WEB_HEX_WING)    /* 15 */
+    WEB_BGR32(WEB_HEX_BLACK),  WEB_BGR32(WEB_HEX_SKY),    WEB_BGR32(WEB_HEX_GRASS),  WEB_BGR32(WEB_HEX_SKY),
+    WEB_BGR32(WEB_HEX_RED),    WEB_BGR32(WEB_HEX_SKY),    WEB_BGR32(WEB_HEX_TRUNK),  WEB_BGR32(WEB_HEX_PANEL),
+    WEB_BGR32(WEB_HEX_SKY),    WEB_BGR32(WEB_HEX_SKY),    WEB_BGR32(WEB_HEX_LEAF),   WEB_BGR32(WEB_HEX_SKY),
+    WEB_BGR32(WEB_HEX_SKY),    WEB_BGR32(WEB_HEX_SKY),    WEB_BGR32(WEB_HEX_YELLOW), WEB_BGR32(WEB_HEX_WING)
 };
 
 static const unsigned char g_rgb_table[16][3] = {
-    { WEB_R(WEB_HEX_BLACK),  WEB_G(WEB_HEX_BLACK),  WEB_B(WEB_HEX_BLACK)  }, /* 0  */
-    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    }, /* 1  */
-    { WEB_R(WEB_HEX_GRASS),  WEB_G(WEB_HEX_GRASS),  WEB_B(WEB_HEX_GRASS)  }, /* 2  */
-    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    }, /* 3  */
-    { WEB_R(WEB_HEX_RED),    WEB_G(WEB_HEX_RED),    WEB_B(WEB_HEX_RED)    }, /* 4  */
-    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    }, /* 5  */
-    { WEB_R(WEB_HEX_TRUNK),  WEB_G(WEB_HEX_TRUNK),  WEB_B(WEB_HEX_TRUNK)  }, /* 6  */
-    { WEB_R(WEB_HEX_PANEL),  WEB_G(WEB_HEX_PANEL),  WEB_B(WEB_HEX_PANEL)  }, /* 7  */
-    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    }, /* 8  */
-    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    }, /* 9  */
-    { WEB_R(WEB_HEX_LEAF),   WEB_G(WEB_HEX_LEAF),   WEB_B(WEB_HEX_LEAF)   }, /* 10 */
-    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    }, /* 11 */
-    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    }, /* 12 */
-    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    }, /* 13 */
-    { WEB_R(WEB_HEX_YELLOW), WEB_G(WEB_HEX_YELLOW), WEB_B(WEB_HEX_YELLOW) }, /* 14 */
-    { WEB_R(WEB_HEX_WING),   WEB_G(WEB_HEX_WING),   WEB_B(WEB_HEX_WING)   }  /* 15 */
+    { WEB_R(WEB_HEX_BLACK),  WEB_G(WEB_HEX_BLACK),  WEB_B(WEB_HEX_BLACK)  },
+    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    },
+    { WEB_R(WEB_HEX_GRASS),  WEB_G(WEB_HEX_GRASS),  WEB_B(WEB_HEX_GRASS)  },
+    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    },
+    { WEB_R(WEB_HEX_RED),    WEB_G(WEB_HEX_RED),    WEB_B(WEB_HEX_RED)    },
+    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    },
+    { WEB_R(WEB_HEX_TRUNK),  WEB_G(WEB_HEX_TRUNK),  WEB_B(WEB_HEX_TRUNK)  },
+    { WEB_R(WEB_HEX_PANEL),  WEB_G(WEB_HEX_PANEL),  WEB_B(WEB_HEX_PANEL)  },
+    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    },
+    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    },
+    { WEB_R(WEB_HEX_LEAF),   WEB_G(WEB_HEX_LEAF),   WEB_B(WEB_HEX_LEAF)   },
+    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    },
+    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    },
+    { WEB_R(WEB_HEX_SKY),    WEB_G(WEB_HEX_SKY),    WEB_B(WEB_HEX_SKY)    },
+    { WEB_R(WEB_HEX_YELLOW), WEB_G(WEB_HEX_YELLOW), WEB_B(WEB_HEX_YELLOW) },
+    { WEB_R(WEB_HEX_WING),   WEB_G(WEB_HEX_WING),   WEB_B(WEB_HEX_WING)   }
 };
 
 #if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH != 16)
@@ -380,7 +344,8 @@ typedef struct {
     int y;
     int vx;
     int vy;
-    long sub_step;
+    long sub_step_x;
+    long sub_step_y;
     int gold_x[MAX_GOLDS];
     int gold_y[MAX_GOLDS];
     int gold_bar_x;
@@ -410,7 +375,8 @@ typedef struct {
     int bee_y;
     int bee_vx;
     int bee_vy;
-    long sub_step;
+    long sub_step_x;
+    long sub_step_y;
     int gold_x[MAX_GOLDS];
     int gold_y[MAX_GOLDS];
     int gold_bar_x;
@@ -462,6 +428,12 @@ typedef struct {
     int video_play_idx;
     int video_playing;
 
+    int startup_has_vdo;
+    int startup_loop;
+    int startup_frame_count;
+    int startup_play_idx;
+    unsigned char *startup_frames[MAX_STARTUP_FRAMES];
+
     int has_photo_buf;
     unsigned char *photo_buf;
 
@@ -490,10 +462,6 @@ typedef struct {
     BGC_Pad pad2;
     BGC_Mouse mouse;
 } BGC_Game;
-
-/* ============================================================================
- * 1. BITMAP FONT, AUDIO HOOKS & VGA PRIMITIVES
- * ============================================================================ */
 
 static unsigned char g_vga_buf[SCR_W * SCR_H];
 
@@ -563,6 +531,18 @@ static void alloc_media_buffers(BGC_Game *g) {
     }
 }
 
+static void free_startup_frames(BGC_Game *g) {
+    int i;
+    for (i = 0; i < MAX_STARTUP_FRAMES; i++) {
+        if (g->startup_frames[i]) {
+            free(g->startup_frames[i]);
+            g->startup_frames[i] = NULL;
+        }
+    }
+    g->startup_frame_count = 0;
+    g->startup_play_idx = 0;
+}
+
 static void free_media_buffers(BGC_Game *g) {
     int i;
     if (g->photo_buf) {
@@ -574,6 +554,68 @@ static void free_media_buffers(BGC_Game *g) {
             free(g->video_frames[i]);
             g->video_frames[i] = NULL;
         }
+    }
+    free_startup_frames(g);
+}
+
+static void init_startup_video(BGC_Game *g) {
+    FILE *fp;
+    char magic[7];
+    int w = 0, h = 0, cnt = 0, i;
+
+    free_startup_frames(g);
+    g->startup_has_vdo = 0;
+    g->startup_loop = 1;
+
+    fp = fopen(STARTUP_VDO, "rb");
+    if (fp) {
+        if (fread(magic, 1, 7, fp) == 7 && memcmp(magic, "BGCVDO1", 7) == 0 &&
+            fread(&w, sizeof(int), 1, fp) == 1 &&
+            fread(&h, sizeof(int), 1, fp) == 1 &&
+            fread(&cnt, sizeof(int), 1, fp) == 1 &&
+            w == SCR_W && h == SCR_H && cnt > 0) {
+            int max_load = (cnt > MAX_STARTUP_FRAMES) ? MAX_STARTUP_FRAMES : cnt;
+            int loaded = 0;
+            for (i = 0; i < max_load; i++) {
+                g->startup_frames[i] = (unsigned char *)malloc((size_t)SCR_PIXELS);
+                if (!g->startup_frames[i]) break;
+                if (fread(g->startup_frames[i], 1, (size_t)SCR_PIXELS, fp) == (size_t)SCR_PIXELS) {
+                    loaded++;
+                } else {
+                    free(g->startup_frames[i]);
+                    g->startup_frames[i] = NULL;
+                    break;
+                }
+            }
+            if (loaded > 0) {
+                g->startup_frame_count = loaded;
+                g->startup_has_vdo = 1;
+            }
+        }
+        fclose(fp);
+    }
+
+    if (g->startup_has_vdo) {
+        g->screen = SCREEN_STARTUP;
+        return;
+    }
+
+#if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH != 16)
+    {
+        FILE *mp4 = fopen(STARTUP_MP4, "rb");
+        if (mp4) {
+            fclose(mp4);
+            ShellExecuteA(NULL, "open", STARTUP_MP4, NULL, NULL, SW_SHOWNORMAL);
+        }
+    }
+#endif
+    g->screen = SCREEN_MAIN_MENU;
+}
+
+static void skip_startup_to_menu(BGC_Game *g) {
+    if (g->screen == SCREEN_STARTUP) {
+        g->screen = SCREEN_MAIN_MENU;
+        g->menu_idx = 0;
     }
 }
 
@@ -661,16 +703,14 @@ static void vga_color_to_rgb(unsigned char idx, unsigned char *r, unsigned char 
 }
 
 static void draw_px(const BGC_Game *g, void *hdc_ptr, int x, int y, unsigned char vga_idx) {
-    (void)g;
-    (void)hdc_ptr;
+    (void)g; (void)hdc_ptr;
     if (x < 0 || x >= SCR_W || y < 0 || y >= SCR_H) return;
     g_vga_buf[(unsigned long)y * SCR_W + (unsigned long)x] = vga_idx;
 }
 
 static void draw_box(const BGC_Game *g, void *hdc_ptr, int x, int y, int w, int h, unsigned char fill_idx, int border) {
     int ix, iy;
-    (void)g;
-    (void)hdc_ptr;
+    (void)g; (void)hdc_ptr;
     for (iy = y; iy < y + h; iy++) {
         if (iy < 0 || iy >= SCR_H) continue;
         for (ix = x; ix < x + w; ix++) {
@@ -686,8 +726,7 @@ static void draw_box(const BGC_Game *g, void *hdc_ptr, int x, int y, int w, int 
 
 static void draw_circle_fill(const BGC_Game *g, void *hdc_ptr, int cx, int cy, int r, unsigned char fill_idx, int outline_black) {
     int dx, dy;
-    (void)g;
-    (void)hdc_ptr;
+    (void)g; (void)hdc_ptr;
     for (dy = -r; dy <= r; dy++) {
         int py = cy + dy;
         if (py < 0 || py >= SCR_H) continue;
@@ -710,8 +749,7 @@ static void draw_line_simple(const BGC_Game *g, void *hdc_ptr, int x0, int y0, i
     int sx = (x0 < x1) ? 1 : -1;
     int sy = (y0 < y1) ? 1 : -1;
     int err = dx - dy;
-    (void)g;
-    (void)hdc_ptr;
+    (void)g; (void)hdc_ptr;
 
     while (1) {
         if (x0 >= 0 && x0 < SCR_W && y0 >= 0 && y0 < SCR_H) {
@@ -750,15 +788,10 @@ static void draw_update_footer(const BGC_Game *g, void *hdc_ptr) {
 }
 
 static void blit_frame_to_screen(const BGC_Game *g, void *hdc_ptr, const unsigned char *frame) {
-    (void)g;
-    (void)hdc_ptr;
+    (void)g; (void)hdc_ptr;
     if (!frame) return;
     memcpy(g_vga_buf, frame, (size_t)SCR_PIXELS);
 }
-
-/* ============================================================================
- * 2. RUMBLE + DUALSENSE HAPTIC & LED LIGHTBAR
- * ============================================================================ */
 
 static void apply_rumble_and_dualsense(unsigned short left_val, unsigned short right_val,
                                        unsigned char r, unsigned char gr, unsigned char b) {
@@ -772,7 +805,6 @@ static void apply_rumble_and_dualsense(unsigned short left_val, unsigned short r
     HMODULE h_xi = LoadLibraryA("xinput1_4.dll");
     if (!h_xi) h_xi = LoadLibraryA("xinput9_1_0.dll");
     if (!h_xi) h_xi = LoadLibraryA("xinput1_3.dll");
-
     if (h_xi) {
         PFN_XInputSetState pSetState = (PFN_XInputSetState)GetProcAddress(h_xi, "XInputSetState");
         if (pSetState) {
@@ -784,71 +816,16 @@ static void apply_rumble_and_dualsense(unsigned short left_val, unsigned short r
         }
         FreeLibrary(h_xi);
     }
-
-    {
-        HMODULE h_hid = LoadLibraryA("hid.dll");
-        if (h_hid) {
-            PFN_HidD_SetOutputReport pSetOut = (PFN_HidD_SetOutputReport)GetProcAddress(h_hid, "HidD_SetOutputReport");
-            if (pSetOut) {
-                unsigned char ds4_rep[32];
-                HANDLE h_ds4 = CreateFileA(
-                    "\\\\?\\HID#VID_054C&PID_05C4",
-                    GENERIC_WRITE | GENERIC_READ,
-                    FILE_SHARE_READ | FILE_SHARE_WRITE,
-                    NULL, OPEN_EXISTING, 0, NULL
-                );
-                if (h_ds4 != INVALID_HANDLE_VALUE) {
-                    memset(ds4_rep, 0, sizeof(ds4_rep));
-                    ds4_rep[0] = 0x05;
-                    ds4_rep[1] = 0x03;
-                    ds4_rep[4] = (unsigned char)(right_val >> 8);
-                    ds4_rep[5] = (unsigned char)(left_val >> 8);
-                    ds4_rep[6] = r;
-                    ds4_rep[7] = gr;
-                    ds4_rep[8] = b;
-                    pSetOut(h_ds4, ds4_rep, sizeof(ds4_rep));
-                    CloseHandle(h_ds4);
-                }
-
-                {
-                    unsigned char ds5_rep[48];
-                    HANDLE h_ds5 = CreateFileA(
-                        "\\\\?\\HID#VID_054C&PID_0CE6",
-                        GENERIC_WRITE | GENERIC_READ,
-                        FILE_SHARE_READ | FILE_SHARE_WRITE,
-                        NULL, OPEN_EXISTING, 0, NULL
-                    );
-                    if (h_ds5 != INVALID_HANDLE_VALUE) {
-                        memset(ds5_rep, 0, sizeof(ds5_rep));
-                        ds5_rep[0] = 0x02;
-                        ds5_rep[1] = 0x01 | 0x02 | 0x04;
-                        ds5_rep[2] = 0x04;
-                        ds5_rep[3] = (unsigned char)(right_val >> 8);
-                        ds5_rep[4] = (unsigned char)(left_val >> 8);
-                        ds5_rep[45] = r;
-                        ds5_rep[46] = gr;
-                        ds5_rep[47] = b;
-                        pSetOut(h_ds5, ds5_rep, sizeof(ds5_rep));
-                        CloseHandle(h_ds5);
-                    }
-                }
-            }
-            FreeLibrary(h_hid);
-        }
-    }
+    (void)r; (void)gr; (void)b;
 #else
     (void)left_val; (void)right_val; (void)r; (void)gr; (void)b;
 #endif
 }
 
 static void set_dualsense_led_from_health(BGC_Game *g, int hp) {
-    if (hp > 60) {
-        g->led_r = 20; g->led_g = 220; g->led_b = 90;
-    } else if (hp > 30) {
-        g->led_r = 255; g->led_g = 190; g->led_b = 0;
-    } else {
-        g->led_r = 240; g->led_g = 25; g->led_b = 25;
-    }
+    if (hp > 60) { g->led_r = 20; g->led_g = 220; g->led_b = 90; }
+    else if (hp > 30) { g->led_r = 255; g->led_g = 190; g->led_b = 0; }
+    else { g->led_r = 240; g->led_g = 25; g->led_b = 25; }
     apply_rumble_and_dualsense(g->rumble_left, g->rumble_right, g->led_r, g->led_g, g->led_b);
 }
 
@@ -873,10 +850,6 @@ static void update_rumble_timer(BGC_Game *g) {
         }
     }
 }
-
-/* ============================================================================
- * 3. BUILD-TIME SECRET KEY VAULTS (BGCSCV.DAT & BGCOPT.DAT)
- * ============================================================================ */
 
 static unsigned char obfuscate_byte(unsigned char b, unsigned int idx, unsigned int seed) {
     unsigned char k = (unsigned char)((seed * 31u + idx * 17u + 0x5Au) ^ 0xA5u);
@@ -927,8 +900,7 @@ static void unmark_readonly_for_write(const char *path) {
 }
 
 static void write_obfuscated_vault(const BGC_Game *g) {
-    unsigned char raw[16];
-    unsigned char enc[16];
+    unsigned char raw[16], enc[16];
     unsigned int seed = (unsigned int)BGC_VAULT_KEY;
     unsigned int tag = compute_vault_tag(g->best_score, g->last_score, seed);
     unsigned int ub = (unsigned int)((g->best_score < 0) ? 0 : g->best_score);
@@ -937,82 +909,41 @@ static void write_obfuscated_vault(const BGC_Game *g) {
     FILE *fp;
 
     raw[0] = 'B'; raw[1] = 'G'; raw[2] = 'C'; raw[3] = 'V';
-    raw[4] = (unsigned char)(ub & 0xFFu);
-    raw[5] = (unsigned char)((ub >> 8) & 0xFFu);
-    raw[6] = (unsigned char)((ub >> 16) & 0xFFu);
-    raw[7] = (unsigned char)((ub >> 24) & 0xFFu);
+    raw[4] = (unsigned char)(ub & 0xFFu); raw[5] = (unsigned char)((ub >> 8) & 0xFFu);
+    raw[6] = (unsigned char)((ub >> 16) & 0xFFu); raw[7] = (unsigned char)((ub >> 24) & 0xFFu);
+    raw[8] = (unsigned char)(ul & 0xFFu); raw[9] = (unsigned char)((ul >> 8) & 0xFFu);
+    raw[10] = (unsigned char)((ul >> 16) & 0xFFu); raw[11] = (unsigned char)((ul >> 24) & 0xFFu);
+    raw[12] = (unsigned char)(tag & 0xFFu); raw[13] = (unsigned char)((tag >> 8) & 0xFFu);
+    raw[14] = (unsigned char)((tag >> 16) & 0xFFu); raw[15] = (unsigned char)((tag >> 24) & 0xFFu);
 
-    raw[8]  = (unsigned char)(ul & 0xFFu);
-    raw[9]  = (unsigned char)((ul >> 8) & 0xFFu);
-    raw[10] = (unsigned char)((ul >> 16) & 0xFFu);
-    raw[11] = (unsigned char)((ul >> 24) & 0xFFu);
-
-    raw[12] = (unsigned char)(tag & 0xFFu);
-    raw[13] = (unsigned char)((tag >> 8) & 0xFFu);
-    raw[14] = (unsigned char)((tag >> 16) & 0xFFu);
-    raw[15] = (unsigned char)((tag >> 24) & 0xFFu);
-
-    for (i = 0; i < 16; i++) {
-        enc[i] = obfuscate_byte(raw[i], (unsigned int)i, seed);
-    }
-
+    for (i = 0; i < 16; i++) enc[i] = obfuscate_byte(raw[i], (unsigned int)i, seed);
     unmark_readonly_for_write(VAULT_FILE);
     fp = fopen(VAULT_FILE, "wb");
-    if (fp) {
-        fwrite(enc, 1, 16, fp);
-        fclose(fp);
-    }
+    if (fp) { fwrite(enc, 1, 16, fp); fclose(fp); }
     mark_file_hidden_if_possible(VAULT_FILE);
 }
 
 static void read_obfuscated_vault(BGC_Game *g) {
-    unsigned char enc[16];
-    unsigned char raw[16];
+    unsigned char enc[16], raw[16];
     unsigned int seed = (unsigned int)BGC_VAULT_KEY;
     unsigned int read_tag, calc_tag;
-    int best_s, last_s;
-    int i;
+    int best_s, last_s, i;
     FILE *fp;
 
-    g->best_score = 0;
-    g->last_score = 0;
-
+    g->best_score = 0; g->last_score = 0;
     fp = fopen(VAULT_FILE, "rb");
     if (!fp) return;
-
-    if (fread(enc, 1, 16, fp) != 16) {
-        fclose(fp);
-        return;
-    }
+    if (fread(enc, 1, 16, fp) != 16) { fclose(fp); return; }
     fclose(fp);
 
-    for (i = 0; i < 16; i++) {
-        raw[i] = deobfuscate_byte(enc[i], (unsigned int)i, seed);
-    }
+    for (i = 0; i < 16; i++) raw[i] = deobfuscate_byte(enc[i], (unsigned int)i, seed);
+    if (raw[0] != 'B' || raw[1] != 'G' || raw[2] != 'C' || raw[3] != 'V') return;
 
-    if (raw[0] != 'B' || raw[1] != 'G' || raw[2] != 'C' || raw[3] != 'V') {
-        return;
-    }
-
-    best_s = (int)((unsigned int)raw[4] |
-                   ((unsigned int)raw[5] << 8) |
-                   ((unsigned int)raw[6] << 16) |
-                   ((unsigned int)raw[7] << 24));
-
-    last_s = (int)((unsigned int)raw[8] |
-                   ((unsigned int)raw[9] << 8) |
-                   ((unsigned int)raw[10] << 16) |
-                   ((unsigned int)raw[11] << 24));
-
-    read_tag = (unsigned int)raw[12] |
-               ((unsigned int)raw[13] << 8) |
-               ((unsigned int)raw[14] << 16) |
-               ((unsigned int)raw[15] << 24);
-
+    best_s = (int)((unsigned int)raw[4] | ((unsigned int)raw[5] << 8) | ((unsigned int)raw[6] << 16) | ((unsigned int)raw[7] << 24));
+    last_s = (int)((unsigned int)raw[8] | ((unsigned int)raw[9] << 8) | ((unsigned int)raw[10] << 16) | ((unsigned int)raw[11] << 24));
+    read_tag = (unsigned int)raw[12] | ((unsigned int)raw[13] << 8) | ((unsigned int)raw[14] << 16) | ((unsigned int)raw[15] << 24);
     calc_tag = compute_vault_tag(best_s, last_s, seed);
-    if (read_tag != calc_tag || best_s < 0 || last_s < 0 || best_s > 100000000) {
-        return;
-    }
+    if (read_tag != calc_tag || best_s < 0 || last_s < 0 || best_s > 100000000) return;
 
     g->best_score = best_s;
     g->last_score = last_s;
@@ -1021,16 +952,13 @@ static void read_obfuscated_vault(BGC_Game *g) {
 static void record_score_secure(BGC_Game *g, int score) {
     if (score < 0) score = 0;
     g->last_score = score;
-    if (score > g->best_score) {
-        g->best_score = score;
-    }
+    if (score > g->best_score) g->best_score = score;
     update_achievements(g);
     write_obfuscated_vault(g);
 }
 
 static void write_obfuscated_options(const BGC_Game *g) {
-    unsigned char raw[16];
-    unsigned char enc[16];
+    unsigned char raw[16], enc[16];
     unsigned int seed = (unsigned int)BGC_VAULT_KEY;
     unsigned int tag;
     int i;
@@ -1047,27 +975,18 @@ static void write_obfuscated_options(const BGC_Game *g) {
     raw[10] = (unsigned char)(g->sound_enabled ? 1 : 0);
 
     tag = compute_options_tag(&raw[4], 7, seed);
-    raw[12] = (unsigned char)(tag & 0xFFu);
-    raw[13] = (unsigned char)((tag >> 8) & 0xFFu);
-    raw[14] = (unsigned char)((tag >> 16) & 0xFFu);
-    raw[15] = (unsigned char)((tag >> 24) & 0xFFu);
+    raw[12] = (unsigned char)(tag & 0xFFu); raw[13] = (unsigned char)((tag >> 8) & 0xFFu);
+    raw[14] = (unsigned char)((tag >> 16) & 0xFFu); raw[15] = (unsigned char)((tag >> 24) & 0xFFu);
 
-    for (i = 0; i < 16; i++) {
-        enc[i] = obfuscate_byte(raw[i], (unsigned int)i, seed);
-    }
-
+    for (i = 0; i < 16; i++) enc[i] = obfuscate_byte(raw[i], (unsigned int)i, seed);
     unmark_readonly_for_write(OPTIONS_FILE);
     fp = fopen(OPTIONS_FILE, "wb");
-    if (fp) {
-        fwrite(enc, 1, 16, fp);
-        fclose(fp);
-    }
+    if (fp) { fwrite(enc, 1, 16, fp); fclose(fp); }
     mark_file_hidden_if_possible(OPTIONS_FILE);
 }
 
 static void read_obfuscated_options(BGC_Game *g) {
-    unsigned char enc[16];
-    unsigned char raw[16];
+    unsigned char enc[16], raw[16];
     unsigned int seed = (unsigned int)BGC_VAULT_KEY;
     unsigned int read_tag, calc_tag;
     int i;
@@ -1077,25 +996,13 @@ static void read_obfuscated_options(BGC_Game *g) {
     g->sound_enabled = 1;
     fp = fopen(OPTIONS_FILE, "rb");
     if (!fp) return;
-
-    if (fread(enc, 1, 16, fp) != 16) {
-        fclose(fp);
-        return;
-    }
+    if (fread(enc, 1, 16, fp) != 16) { fclose(fp); return; }
     fclose(fp);
 
-    for (i = 0; i < 16; i++) {
-        raw[i] = deobfuscate_byte(enc[i], (unsigned int)i, seed);
-    }
+    for (i = 0; i < 16; i++) raw[i] = deobfuscate_byte(enc[i], (unsigned int)i, seed);
+    if (raw[0] != 'B' || raw[1] != 'G' || raw[2] != 'C' || raw[3] != 'O') return;
 
-    if (raw[0] != 'B' || raw[1] != 'G' || raw[2] != 'C' || raw[3] != 'O') {
-        return;
-    }
-
-    read_tag = (unsigned int)raw[12] |
-               ((unsigned int)raw[13] << 8) |
-               ((unsigned int)raw[14] << 16) |
-               ((unsigned int)raw[15] << 24);
+    read_tag = (unsigned int)raw[12] | ((unsigned int)raw[13] << 8) | ((unsigned int)raw[14] << 16) | ((unsigned int)raw[15] << 24);
     calc_tag = compute_options_tag(&raw[4], 7, seed);
     if (read_tag != calc_tag) return;
 
@@ -1107,10 +1014,6 @@ static void read_obfuscated_options(BGC_Game *g) {
     if (raw[9] <= CTRL_SRC_GAMEPAD) g->ctrl_source = (int)raw[9];
     g->sound_enabled = raw[10] ? 1 : 0;
 }
-
-/* ============================================================================
- * 4. REPLAY, VIDEO, PHOTO EXPORT & SAVE TO DEVICE
- * ============================================================================ */
 
 static void capture_replay_sample(BGC_Game *g) {
     if (!g->replay_recording) return;
@@ -1129,9 +1032,7 @@ static void save_replay_to_file(BGC_Game *g) {
     if (!fp) return;
     fwrite("BGCRPL1", 1, 7, fp);
     fwrite(&g->replay_count, sizeof(int), 1, fp);
-    if (g->replay_count > 0) {
-        fwrite(g->replay_buf, sizeof(ReplaySample), (size_t)g->replay_count, fp);
-    }
+    if (g->replay_count > 0) fwrite(g->replay_buf, sizeof(ReplaySample), (size_t)g->replay_count, fp);
     fclose(fp);
     g->replay_saved_banner_ticks = 45;
 }
@@ -1141,14 +1042,9 @@ static void load_replay_from_file(BGC_Game *g) {
     char magic[7];
     int cnt = 0;
     if (!fp) return;
-    if (fread(magic, 1, 7, fp) != 7 || memcmp(magic, "BGCRPL1", 7) != 0) {
-        fclose(fp);
-        return;
-    }
+    if (fread(magic, 1, 7, fp) != 7 || memcmp(magic, "BGCRPL1", 7) != 0) { fclose(fp); return; }
     if (fread(&cnt, sizeof(int), 1, fp) == 1 && cnt > 0 && cnt <= MAX_REPLAY_FRAMES) {
-        if ((int)fread(g->replay_buf, sizeof(ReplaySample), (size_t)cnt, fp) == cnt) {
-            g->replay_count = cnt;
-        }
+        if ((int)fread(g->replay_buf, sizeof(ReplaySample), (size_t)cnt, fp) == cnt) g->replay_count = cnt;
     }
     fclose(fp);
 }
@@ -1166,18 +1062,14 @@ static void capture_video_frame(BGC_Game *g) {
 
 static void save_video_to_file(BGC_Game *g) {
     FILE *fp = fopen(VIDEO_FILE, "wb");
-    int w = SCR_W;
-    int h = SCR_H;
-    int i;
+    int w = SCR_W, h = SCR_H, i;
     if (!fp) return;
     fwrite("BGCVDO1", 1, 7, fp);
     fwrite(&w, sizeof(int), 1, fp);
     fwrite(&h, sizeof(int), 1, fp);
     fwrite(&g->video_frame_count, sizeof(int), 1, fp);
     for (i = 0; i < g->video_frame_count; i++) {
-        if (g->video_frames[i]) {
-            fwrite(g->video_frames[i], 1, (size_t)SCR_PIXELS, fp);
-        }
+        if (g->video_frames[i]) fwrite(g->video_frames[i], 1, (size_t)SCR_PIXELS, fp);
     }
     fclose(fp);
     g->video_saved_banner_ticks = 45;
@@ -1189,22 +1081,14 @@ static void load_video_from_file(BGC_Game *g) {
     int w = 0, h = 0, cnt = 0, i;
     alloc_media_buffers(g);
     if (!fp) return;
-    if (fread(magic, 1, 7, fp) != 7 || memcmp(magic, "BGCVDO1", 7) != 0) {
-        fclose(fp);
-        return;
-    }
-    if (fread(&w, sizeof(int), 1, fp) == 1 &&
-        fread(&h, sizeof(int), 1, fp) == 1 &&
-        fread(&cnt, sizeof(int), 1, fp) == 1 &&
-        w == SCR_W && h == SCR_H && cnt > 0 && cnt <= MAX_VIDEO_FRAMES) {
+    if (fread(magic, 1, 7, fp) != 7 || memcmp(magic, "BGCVDO1", 7) != 0) { fclose(fp); return; }
+    if (fread(&w, sizeof(int), 1, fp) == 1 && fread(&h, sizeof(int), 1, fp) == 1 &&
+        fread(&cnt, sizeof(int), 1, fp) == 1 && w == SCR_W && h == SCR_H && cnt > 0 && cnt <= MAX_VIDEO_FRAMES) {
         int loaded = 0;
         for (i = 0; i < cnt; i++) {
             if (!g->video_frames[i]) break;
-            if (fread(g->video_frames[i], 1, (size_t)SCR_PIXELS, fp) == (size_t)SCR_PIXELS) {
-                loaded++;
-            } else {
-                break;
-            }
+            if (fread(g->video_frames[i], 1, (size_t)SCR_PIXELS, fp) == (size_t)SCR_PIXELS) loaded++;
+            else break;
         }
         g->video_frame_count = loaded;
     }
@@ -1224,17 +1108,14 @@ static void toggle_video_recording(BGC_Game *g) {
 
 static void write_u16_le(FILE *fp, unsigned short v) {
     unsigned char b[2];
-    b[0] = (unsigned char)(v & 0xFFu);
-    b[1] = (unsigned char)((v >> 8) & 0xFFu);
+    b[0] = (unsigned char)(v & 0xFFu); b[1] = (unsigned char)((v >> 8) & 0xFFu);
     fwrite(b, 1, 2, fp);
 }
 
 static void write_u32_le(FILE *fp, unsigned long v) {
     unsigned char b[4];
-    b[0] = (unsigned char)(v & 0xFFu);
-    b[1] = (unsigned char)((v >> 8) & 0xFFu);
-    b[2] = (unsigned char)((v >> 16) & 0xFFu);
-    b[3] = (unsigned char)((v >> 24) & 0xFFu);
+    b[0] = (unsigned char)(v & 0xFFu); b[1] = (unsigned char)((v >> 8) & 0xFFu);
+    b[2] = (unsigned char)((v >> 16) & 0xFFu); b[3] = (unsigned char)((v >> 24) & 0xFFu);
     fwrite(b, 1, 4, fp);
 }
 
@@ -1252,36 +1133,20 @@ static void write_frame_as_bmp(BGC_Game *g, const unsigned char *frame_buf) {
     if (!fp) return;
 
     fwrite("BM", 1, 2, fp);
-    write_u32_le(fp, file_size);
-    write_u16_le(fp, 0);
-    write_u16_le(fp, 0);
-    write_u32_le(fp, 14ul + 40ul);
-
-    write_u32_le(fp, 40ul);
-    write_u32_le(fp, (unsigned long)SCR_W);
-    write_u32_le(fp, (unsigned long)SCR_H);
-    write_u16_le(fp, 1u);
-    write_u16_le(fp, 24u);
-    write_u32_le(fp, 0ul);
-    write_u32_le(fp, pixel_bytes);
-    write_u32_le(fp, 0ul);
-    write_u32_le(fp, 0ul);
-    write_u32_le(fp, 0ul);
-    write_u32_le(fp, 0ul);
+    write_u32_le(fp, file_size); write_u16_le(fp, 0); write_u16_le(fp, 0); write_u32_le(fp, 14ul + 40ul);
+    write_u32_le(fp, 40ul); write_u32_le(fp, (unsigned long)SCR_W); write_u32_le(fp, (unsigned long)SCR_H);
+    write_u16_le(fp, 1u); write_u16_le(fp, 24u); write_u32_le(fp, 0ul); write_u32_le(fp, pixel_bytes);
+    write_u32_le(fp, 0ul); write_u32_le(fp, 0ul); write_u32_le(fp, 0ul); write_u32_le(fp, 0ul);
 
     for (y = SCR_H - 1; y >= 0; y--) {
         for (x = 0; x < SCR_W; x++) {
-            unsigned char r, gr, bl;
-            unsigned char bgr[3];
+            unsigned char r, gr, bl, bgr[3];
             vga_color_to_rgb(frame_buf[(unsigned long)y * SCR_W + (unsigned long)x], &r, &gr, &bl);
-            bgr[0] = bl;
-            bgr[1] = gr;
-            bgr[2] = r;
+            bgr[0] = bl; bgr[1] = gr; bgr[2] = r;
             fwrite(bgr, 1, 3, fp);
         }
         if (pad > 0) fwrite(pad_zero, 1, (size_t)pad, fp);
     }
-
     fclose(fp);
     g->shot_saved_banner_ticks = 45;
 }
@@ -1297,32 +1162,18 @@ static void save_screenshot_bmp(BGC_Game *g) {
     }
 }
 
-/* ============================================================================
- * 5. WI-FI / IP SCORE COMPARISON (UDP)
- * ============================================================================ */
-
 static void compare_score_over_wifi_ip(BGC_Game *g) {
 #if BGC_HAS_SOCKETS
     WSADATA wsa;
     SOCKET sock;
     struct sockaddr_in peer;
-    char send_buf[64];
-    char recv_buf[64];
+    char send_buf[64], recv_buf[64];
     DWORD timeout_ms = 200;
     int remote_best = 0;
 
-    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
-        g->wifi_status = -1;
-        return;
-    }
-
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) { g->wifi_status = -1; return; }
     sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sock == INVALID_SOCKET) {
-        g->wifi_status = -1;
-        WSACleanup();
-        return;
-    }
-
+    if (sock == INVALID_SOCKET) { g->wifi_status = -1; WSACleanup(); return; }
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char *)&timeout_ms, sizeof(timeout_ms));
 
     memset(&peer, 0, sizeof(peer));
@@ -1332,7 +1183,6 @@ static void compare_score_over_wifi_ip(BGC_Game *g) {
 
     sprintf(send_buf, "BGC_SCORE_REQ:%d", g->best_score);
     sendto(sock, send_buf, (int)strlen(send_buf), 0, (struct sockaddr *)&peer, sizeof(peer));
-
     {
         int from_len = sizeof(peer);
         int n = recvfrom(sock, recv_buf, sizeof(recv_buf) - 1, 0, (struct sockaddr *)&peer, &from_len);
@@ -1348,7 +1198,6 @@ static void compare_score_over_wifi_ip(BGC_Game *g) {
             }
         }
     }
-
     g->wifi_status = -1;
     closesocket(sock);
     WSACleanup();
@@ -1357,10 +1206,6 @@ static void compare_score_over_wifi_ip(BGC_Game *g) {
     g->wifi_status = -1;
 #endif
 }
-
-/* ============================================================================
- * 6. DUAL GAMEPAD LAYER (PAD 1 & PAD 2) + LEGACY MOUSE LAYER
- * ============================================================================ */
 
 static void init_mouse_state(BGC_Mouse *m) {
     memset(m, 0, sizeof(*m));
@@ -1375,143 +1220,65 @@ static void init_mouse_state(BGC_Mouse *m) {
 static void finalize_mouse_frame(BGC_Mouse *m) {
     m->click_left  = (m->left_down  && !m->prev_left)  ? 1 : 0;
     m->click_right = (m->right_down && !m->prev_right) ? 1 : 0;
-
-    if (!m->left_down || !m->right_down) {
-        m->pause_chord_fired = 0;
-    }
-
+    if (!m->left_down || !m->right_down) m->pause_chord_fired = 0;
     m->prev_left  = m->left_down;
     m->prev_right = m->right_down;
 }
 
 #if BGC_DOS_TARGET
-
 static void dos_init_mouse_driver(BGC_Mouse *m) {
     m->available = 0;
 #if BGC_DJGPP_TARGET
-    {
-        __dpmi_regs r;
-        memset(&r, 0, sizeof(r));
-        r.x.ax = 0x0000;
-        __dpmi_int(0x33, &r);
-        if (r.x.ax != 0) m->available = 1;
-    }
+    { __dpmi_regs r; memset(&r, 0, sizeof(r)); r.x.ax = 0x0000; __dpmi_int(0x33, &r); if (r.x.ax != 0) m->available = 1; }
 #elif defined(__386__)
-    {
-        union REGS r_in, r_out;
-        memset(&r_in, 0, sizeof(r_in));
-        r_in.w.ax = 0x0000;
-        int386(0x33, &r_in, &r_out);
-        if (r_out.w.ax != 0) m->available = 1;
-    }
+    { union REGS r_in, r_out; memset(&r_in, 0, sizeof(r_in)); r_in.w.ax = 0x0000; int386(0x33, &r_in, &r_out); if (r_out.w.ax != 0) m->available = 1; }
 #else
-    {
-        union REGS r_in, r_out;
-        memset(&r_in, 0, sizeof(r_in));
-        r_in.x.ax = 0x0000;
-        int86(0x33, &r_in, &r_out);
-        if (r_out.x.ax != 0) m->available = 1;
-    }
+    { union REGS r_in, r_out; memset(&r_in, 0, sizeof(r_in)); r_in.x.ax = 0x0000; int86(0x33, &r_in, &r_out); if (r_out.x.ax != 0) m->available = 1; }
 #endif
 }
 
 static void poll_legacy_mouse(BGC_Mouse *m) {
-    int raw_x = m->x;
-    int raw_y = m->y;
+    int raw_x = m->x, raw_y = m->y;
     unsigned int btns = 0;
-
-    m->prev_x = m->x;
-    m->prev_y = m->y;
-    m->click_left = 0;
-    m->click_right = 0;
-
+    m->prev_x = m->x; m->prev_y = m->y; m->click_left = 0; m->click_right = 0;
     if (!m->available) return;
-
 #if BGC_DJGPP_TARGET
-    {
-        __dpmi_regs r;
-        memset(&r, 0, sizeof(r));
-        r.x.ax = 0x0003;
-        __dpmi_int(0x33, &r);
-        btns = (unsigned int)r.x.bx;
-        raw_x = (int)r.x.cx;
-        raw_y = (int)r.x.dx;
-    }
+    { __dpmi_regs r; memset(&r, 0, sizeof(r)); r.x.ax = 0x0003; __dpmi_int(0x33, &r); btns = (unsigned int)r.x.bx; raw_x = (int)r.x.cx; raw_y = (int)r.x.dx; }
 #elif defined(__386__)
-    {
-        union REGS r_in, r_out;
-        memset(&r_in, 0, sizeof(r_in));
-        r_in.w.ax = 0x0003;
-        int386(0x33, &r_in, &r_out);
-        btns = (unsigned int)r_out.w.bx;
-        raw_x = (int)r_out.w.cx;
-        raw_y = (int)r_out.w.dx;
-    }
+    { union REGS r_in, r_out; memset(&r_in, 0, sizeof(r_in)); r_in.w.ax = 0x0003; int386(0x33, &r_in, &r_out); btns = (unsigned int)r_out.w.bx; raw_x = (int)r_out.w.cx; raw_y = (int)r_out.w.dx; }
 #else
-    {
-        union REGS r_in, r_out;
-        memset(&r_in, 0, sizeof(r_in));
-        r_in.x.ax = 0x0003;
-        int86(0x33, &r_in, &r_out);
-        btns = (unsigned int)r_out.x.bx;
-        raw_x = (int)r_out.x.cx;
-        raw_y = (int)r_out.x.dx;
-    }
+    { union REGS r_in, r_out; memset(&r_in, 0, sizeof(r_in)); r_in.x.ax = 0x0003; int86(0x33, &r_in, &r_out); btns = (unsigned int)r_out.x.bx; raw_x = (int)r_out.x.cx; raw_y = (int)r_out.x.dx; }
 #endif
-
-    if (raw_x > SCR_W) raw_x = raw_x / 2;
-    if (raw_x < 0) raw_x = 0;
-    if (raw_x >= SCR_W) raw_x = SCR_W - 1;
-    if (raw_y < 0) raw_y = 0;
-    if (raw_y >= SCR_H) raw_y = SCR_H - 1;
-
-    m->x = raw_x;
-    m->y = raw_y;
-    m->left_down  = (btns & 0x01u) ? 1 : 0;
+    if (raw_x > SCR_W) raw_x /= 2;
+    if (raw_x < 0) raw_x = 0; if (raw_x >= SCR_W) raw_x = SCR_W - 1;
+    if (raw_y < 0) raw_y = 0; if (raw_y >= SCR_H) raw_y = SCR_H - 1;
+    m->x = raw_x; m->y = raw_y;
+    m->left_down = (btns & 0x01u) ? 1 : 0;
     m->right_down = (btns & 0x02u) ? 1 : 0;
     finalize_mouse_frame(m);
 }
-
 #elif !BGC_DREAMCAST_TARGET && !BGC_XBOX_TARGET
-
 static void update_win_mouse_pos(BGC_Game *g, HWND hwnd, LPARAM lParam) {
     RECT rc;
-    int cw, ch;
-    int px = (int)(short)LOWORD(lParam);
-    int py = (int)(short)HIWORD(lParam);
-
+    int cw, ch, px = (int)(short)LOWORD(lParam), py = (int)(short)HIWORD(lParam);
     GetClientRect(hwnd, &rc);
-    cw = rc.right - rc.left;
-    ch = rc.bottom - rc.top;
-
+    cw = rc.right - rc.left; ch = rc.bottom - rc.top;
     g->mouse.available = 1;
-    g->mouse.prev_x = g->mouse.x;
-    g->mouse.prev_y = g->mouse.y;
-
+    g->mouse.prev_x = g->mouse.x; g->mouse.prev_y = g->mouse.y;
     if (cw > 0) g->mouse.x = (px * SCR_W) / cw;
     if (ch > 0) g->mouse.y = (py * SCR_H) / ch;
-
-    if (g->mouse.x < 0) g->mouse.x = 0;
-    if (g->mouse.x >= SCR_W) g->mouse.x = SCR_W - 1;
-    if (g->mouse.y < 0) g->mouse.y = 0;
-    if (g->mouse.y >= SCR_H) g->mouse.y = SCR_H - 1;
+    if (g->mouse.x < 0) g->mouse.x = 0; if (g->mouse.x >= SCR_W) g->mouse.x = SCR_W - 1;
+    if (g->mouse.y < 0) g->mouse.y = 0; if (g->mouse.y >= SCR_H) g->mouse.y = SCR_H - 1;
 }
 
 static void poll_legacy_mouse(BGC_Mouse *m) {
 #if !BGC_WINCE_TARGET && (BGC_WIN_ARCH != 16)
-    if (GetSystemMetrics(SM_MOUSEPRESENT) != 0) {
-        m->available = 1;
-    }
+    if (GetSystemMetrics(SM_MOUSEPRESENT) != 0) m->available = 1;
 #endif
     finalize_mouse_frame(m);
 }
-
 #else
-
-static void poll_legacy_mouse(BGC_Mouse *m) {
-    finalize_mouse_frame(m);
-}
-
+static void poll_legacy_mouse(BGC_Mouse *m) { finalize_mouse_frame(m); }
 #endif
 
 static void update_pad_edges(BGC_Pad *pad, int c_conf, int c_back, int c_pause, int c_retry) {
@@ -1519,182 +1286,99 @@ static void update_pad_edges(BGC_Pad *pad, int c_conf, int c_back, int c_pause, 
     pad->btn_back    = (c_back  && !pad->prev_back)    ? 1 : 0;
     pad->btn_pause   = (c_pause && !pad->prev_pause)   ? 1 : 0;
     pad->btn_retry   = (c_retry && !pad->prev_retry)   ? 1 : 0;
-
-    pad->prev_confirm = c_conf;
-    pad->prev_back    = c_back;
-    pad->prev_pause   = c_pause;
-    pad->prev_retry   = c_retry;
+    pad->prev_confirm = c_conf; pad->prev_back = c_back; pad->prev_pause = c_pause; pad->prev_retry = c_retry;
 }
 
 #if BGC_DOS_TARGET
-
 static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
     unsigned int jx = 0, jy = 0;
     unsigned char buttons_mask = 0;
     (void)slot_idx;
-
-    pad->dx = 0;
-    pad->dy = 0;
+    pad->dx = 0; pad->dy = 0;
     if (pad->nav_cooldown > 0) pad->nav_cooldown--;
-
 #if BGC_DJGPP_TARGET
     {
         __dpmi_regs r;
-        memset(&r, 0, sizeof(r));
-        r.h.ah = 0x84;
-        r.x.dx = 0x0000;
-        __dpmi_int(0x15, &r);
-        if (r.x.flags & 1u) {
-            pad->connected = 0;
-            update_pad_edges(pad, 0, 0, 0, 0);
-            return;
-        }
+        memset(&r, 0, sizeof(r)); r.h.ah = 0x84; r.x.dx = 0x0000; __dpmi_int(0x15, &r);
+        if (r.x.flags & 1u) { pad->connected = 0; update_pad_edges(pad, 0, 0, 0, 0); return; }
         buttons_mask = (unsigned char)((~r.h.al) >> 4) & 0x0Fu;
-
-        memset(&r, 0, sizeof(r));
-        r.h.ah = 0x84;
-        r.x.dx = 0x0001;
-        __dpmi_int(0x15, &r);
-        if ((r.x.flags & 1u) || r.x.ax == 0 || r.x.bx == 0) {
-            pad->connected = 0;
-            update_pad_edges(pad, 0, 0, 0, 0);
-            return;
-        }
-        jx = (unsigned int)r.x.ax;
-        jy = (unsigned int)r.x.bx;
+        memset(&r, 0, sizeof(r)); r.h.ah = 0x84; r.x.dx = 0x0001; __dpmi_int(0x15, &r);
+        if ((r.x.flags & 1u) || r.x.ax == 0 || r.x.bx == 0) { pad->connected = 0; update_pad_edges(pad, 0, 0, 0, 0); return; }
+        jx = (unsigned int)r.x.ax; jy = (unsigned int)r.x.bx;
     }
 #elif defined(__386__)
     {
         union REGS r_in, r_out;
-        memset(&r_in, 0, sizeof(r_in));
-        r_in.h.ah = 0x84;
-        r_in.w.dx = 0x0000;
-        int386(0x15, &r_in, &r_out);
-        if (r_out.x.cflag & 1u) {
-            pad->connected = 0;
-            update_pad_edges(pad, 0, 0, 0, 0);
-            return;
-        }
+        memset(&r_in, 0, sizeof(r_in)); r_in.h.ah = 0x84; r_in.w.dx = 0x0000; int386(0x15, &r_in, &r_out);
+        if (r_out.x.cflag & 1u) { pad->connected = 0; update_pad_edges(pad, 0, 0, 0, 0); return; }
         buttons_mask = (unsigned char)((~r_out.h.al) >> 4) & 0x0Fu;
-
-        memset(&r_in, 0, sizeof(r_in));
-        r_in.h.ah = 0x84;
-        r_in.w.dx = 0x0001;
-        int386(0x15, &r_in, &r_out);
-        if ((r_out.x.cflag & 1u) || r_out.w.ax == 0 || r_out.w.bx == 0) {
-            pad->connected = 0;
-            update_pad_edges(pad, 0, 0, 0, 0);
-            return;
-        }
-        jx = (unsigned int)r_out.w.ax;
-        jy = (unsigned int)r_out.w.bx;
+        memset(&r_in, 0, sizeof(r_in)); r_in.h.ah = 0x84; r_in.w.dx = 0x0001; int386(0x15, &r_in, &r_out);
+        if ((r_out.x.cflag & 1u) || r_out.w.ax == 0 || r_out.w.bx == 0) { pad->connected = 0; update_pad_edges(pad, 0, 0, 0, 0); return; }
+        jx = (unsigned int)r_out.w.ax; jy = (unsigned int)r_out.w.bx;
     }
 #else
     {
         union REGS r_in, r_out;
-        memset(&r_in, 0, sizeof(r_in));
-        r_in.h.ah = 0x84;
-        r_in.x.dx = 0x0000;
-        int86(0x15, &r_in, &r_out);
-        if (r_out.x.cflag & 1u) {
-            pad->connected = 0;
-            update_pad_edges(pad, 0, 0, 0, 0);
-            return;
-        }
+        memset(&r_in, 0, sizeof(r_in)); r_in.h.ah = 0x84; r_in.x.dx = 0x0000; int86(0x15, &r_in, &r_out);
+        if (r_out.x.cflag & 1u) { pad->connected = 0; update_pad_edges(pad, 0, 0, 0, 0); return; }
         buttons_mask = (unsigned char)((~r_out.h.al) >> 4) & 0x0Fu;
-
-        memset(&r_in, 0, sizeof(r_in));
-        r_in.h.ah = 0x84;
-        r_in.x.dx = 0x0001;
-        int86(0x15, &r_in, &r_out);
-        if ((r_out.x.cflag & 1u) || r_out.x.ax == 0 || r_out.x.bx == 0) {
-            pad->connected = 0;
-            update_pad_edges(pad, 0, 0, 0, 0);
-            return;
-        }
-        jx = (unsigned int)r_out.x.ax;
-        jy = (unsigned int)r_out.x.bx;
+        memset(&r_in, 0, sizeof(r_in)); r_in.h.ah = 0x84; r_in.x.dx = 0x0001; int86(0x15, &r_in, &r_out);
+        if ((r_out.x.cflag & 1u) || r_out.x.ax == 0 || r_out.x.bx == 0) { pad->connected = 0; update_pad_edges(pad, 0, 0, 0, 0); return; }
+        jx = (unsigned int)r_out.x.ax; jy = (unsigned int)r_out.x.bx;
     }
 #endif
-
     pad->connected = 1;
     if (!pad->calibrated) {
-        pad->center_x = jx;
-        pad->center_y = jy;
+        pad->center_x = jx; pad->center_y = jy;
         pad->dead_x = (jx / 4 > 12) ? (jx / 4) : 12;
         pad->dead_y = (jy / 4 > 12) ? (jy / 4) : 12;
         pad->calibrated = 1;
     }
-
     if ((int)jx < (int)pad->center_x - (int)pad->dead_x) pad->dx = -1;
     else if ((int)jx > (int)pad->center_x + (int)pad->dead_x) pad->dx = 1;
-
     if ((int)jy < (int)pad->center_y - (int)pad->dead_y) pad->dy = -1;
     else if ((int)jy > (int)pad->center_y + (int)pad->dead_y) pad->dy = 1;
-
-    update_pad_edges(pad,
-                     (buttons_mask & 0x01) ? 1 : 0,
-                     (buttons_mask & 0x02) ? 1 : 0,
-                     (buttons_mask & 0x0C) ? 1 : 0,
-                     (buttons_mask & 0x05) ? 1 : 0);
+    update_pad_edges(pad, (buttons_mask & 0x01) ? 1 : 0, (buttons_mask & 0x02) ? 1 : 0, (buttons_mask & 0x0C) ? 1 : 0, (buttons_mask & 0x05) ? 1 : 0);
 }
-
 #elif BGC_XBOX_TARGET
-
 static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
     XINPUT_STATE xs;
-    pad->dx = 0;
-    pad->dy = 0;
+    pad->dx = 0; pad->dy = 0;
     if (pad->nav_cooldown > 0) pad->nav_cooldown--;
     memset(&xs, 0, sizeof(xs));
     if (XInputGetState((DWORD)slot_idx, &xs) == ERROR_SUCCESS) {
         WORD b = xs.Gamepad.wButtons;
-        SHORT ly = xs.Gamepad.sThumbLY;
-        SHORT lx = xs.Gamepad.sThumbLX;
+        SHORT ly = xs.Gamepad.sThumbLY, lx = xs.Gamepad.sThumbLX;
         pad->connected = 1;
         if (lx < -12000 || (b & XINPUT_GAMEPAD_DPAD_LEFT)) pad->dx = -1;
         else if (lx > 12000 || (b & XINPUT_GAMEPAD_DPAD_RIGHT)) pad->dx = 1;
         if (ly > 12000 || (b & XINPUT_GAMEPAD_DPAD_UP)) pad->dy = -1;
         else if (ly < -12000 || (b & XINPUT_GAMEPAD_DPAD_DOWN)) pad->dy = 1;
-        update_pad_edges(pad,
-                         (b & XINPUT_GAMEPAD_A) ? 1 : 0,
-                         (b & XINPUT_GAMEPAD_B) ? 1 : 0,
-                         (b & XINPUT_GAMEPAD_START) ? 1 : 0,
-                         (b & XINPUT_GAMEPAD_X) ? 1 : 0);
+        update_pad_edges(pad, (b & XINPUT_GAMEPAD_A) ? 1 : 0, (b & XINPUT_GAMEPAD_B) ? 1 : 0, (b & XINPUT_GAMEPAD_START) ? 1 : 0, (b & XINPUT_GAMEPAD_X) ? 1 : 0);
     } else {
         pad->connected = 0;
         update_pad_edges(pad, 0, 0, 0, 0);
     }
 }
-
 #elif BGC_DREAMCAST_TARGET || BGC_WINCE_TARGET
-
 static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
     (void)slot_idx;
-    pad->dx = 0;
-    pad->dy = 0;
+    pad->dx = 0; pad->dy = 0;
     if (pad->nav_cooldown > 0) pad->nav_cooldown--;
     update_pad_edges(pad, 0, 0, 0, 0);
 }
-
 #else
-
 static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
     UINT id = (UINT)slot_idx;
-    int found = 0;
-    int rc = 0, rb = 0, rp = 0, rr = 0;
-
-    pad->dx = 0;
-    pad->dy = 0;
+    int found = 0, rc = 0, rb = 0, rp = 0, rr = 0;
+    pad->dx = 0; pad->dy = 0;
     if (pad->nav_cooldown > 0) pad->nav_cooldown--;
-
 #if (BGC_WIN_ARCH != 16)
     {
         JOYINFOEX ji_ex;
         memset(&ji_ex, 0, sizeof(ji_ex));
         ji_ex.dwSize = sizeof(ji_ex);
         ji_ex.dwFlags = JOY_RETURNALL;
-
         if (joyGetPosEx(id, &ji_ex) == JOYERR_NOERROR) {
             DWORD mid = 32768, dead = 12000;
             found = 1;
@@ -1702,7 +1386,6 @@ static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
             else if (ji_ex.dwXpos > mid + dead) pad->dx = 1;
             if (ji_ex.dwYpos < mid - dead) pad->dy = -1;
             else if (ji_ex.dwYpos > mid + dead) pad->dy = 1;
-
             if (ji_ex.dwPOV != JOY_POVCENTERED && ji_ex.dwPOV < 36000) {
                 if (ji_ex.dwPOV >= 31500 || ji_ex.dwPOV <= 4500) pad->dy = -1;
                 if (ji_ex.dwPOV >= 4500  && ji_ex.dwPOV <= 13500) pad->dx = 1;
@@ -1730,16 +1413,10 @@ static void poll_single_pad(BGC_Pad *pad, int slot_idx) {
             if (ji.wButtons & (JOY_BUTTON1 | JOY_BUTTON3)) rr = 1;
         }
     }
-
     pad->connected = found;
     update_pad_edges(pad, rc, rb, rp, rr);
 }
-
 #endif
-
-/* ============================================================================
- * 7. TREES, GRASS, CARTOON BEE, BLACK BUGS, GOLDS & GOLD BAR
- * ============================================================================ */
 
 static void draw_tree_box(const BGC_Game *g, void *hdc_ptr, int tx, int ground_y, int min_x, int max_x, int min_y) {
     if (tx < min_x || tx > max_x) return;
@@ -1749,9 +1426,8 @@ static void draw_tree_box(const BGC_Game *g, void *hdc_ptr, int tx, int ground_y
 
 static void draw_viewport_env(const BGC_Game *g, void *hdc_ptr, int vx, int vy, int vw, int vh) {
     int ground_y = vy + vh - 20;
-    int offset = (int)(((g->tick * 6l * BGC_SPEED_NUM) / BGC_SPEED_DEN) % 64l);
+    int offset = (int)(((g->tick * 4l * BGC_SPEED_NUM) / BGC_SPEED_DEN) % 64l);
     int tx;
-
     draw_box(g, hdc_ptr, vx, vy, vw, vh - 20, C_VGA_SKY, 0);
     for (tx = vx + 24 - offset; tx < vx + vw + 32; tx += 64) {
         draw_tree_box(g, hdc_ptr, tx, ground_y, vx, vx + vw, vy);
@@ -1763,20 +1439,15 @@ static void draw_viewport_env(const BGC_Game *g, void *hdc_ptr, int vx, int vy, 
 static void draw_cartoon_bee(const BGC_Game *g, void *hdc_ptr, int x, int y, long anim_frame) {
     int wing_lift = ((anim_frame % 2l) == 0) ? -4 : 2;
     int leg_swing = ((anim_frame % 2l) == 0) ? -2 : 2;
-
     draw_circle_fill(g, hdc_ptr, x - 2, y - 5 + wing_lift, 4, C_VGA_WING, 1);
     draw_circle_fill(g, hdc_ptr, x + 2, y - 4 + wing_lift, 3, C_VGA_WING, 1);
-
     draw_line_simple(g, hdc_ptr, x + 6, y - 3, x + 10, y - 8, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x + 8, y - 2, x + 12, y - 6, C_VGA_BLACK);
-
     draw_line_simple(g, hdc_ptr, x - 3, y + 4, x - 5 + leg_swing, y + 8, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x + 2, y + 4, x + 4 + leg_swing, y + 8, C_VGA_BLACK);
-
     draw_circle_fill(g, hdc_ptr, x, y, 6, C_VGA_YELLOW, 1);
     draw_line_simple(g, hdc_ptr, x - 2, y - 5, x - 2, y + 5, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x + 2, y - 5, x + 2, y + 5, C_VGA_BLACK);
-
     draw_circle_fill(g, hdc_ptr, x + 4, y - 2, 2, C_VGA_WING, 1);
     draw_px(g, hdc_ptr, x + 5, y - 2, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x - 6, y, x - 9, y, C_VGA_BLACK);
@@ -1785,16 +1456,13 @@ static void draw_cartoon_bee(const BGC_Game *g, void *hdc_ptr, int x, int y, lon
 static void draw_mini_bee_race(const BGC_Game *g, void *hdc_ptr, int x, int y, long anim_frame) {
     int wing_lift = ((anim_frame % 2l) == 0) ? -3 : 1;
     int leg_swing = ((anim_frame % 2l) == 0) ? -1 : 1;
-
     draw_circle_fill(g, hdc_ptr, x - 1, y - 3 + wing_lift, 3, C_VGA_WING, 1);
     draw_line_simple(g, hdc_ptr, x + 4, y - 2, x + 7, y - 6, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x - 2, y + 3, x - 3 + leg_swing, y + 6, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x + 2, y + 3, x + 3 + leg_swing, y + 6, C_VGA_BLACK);
-
     draw_circle_fill(g, hdc_ptr, x, y, 4, C_VGA_YELLOW, 1);
     draw_line_simple(g, hdc_ptr, x - 1, y - 3, x - 1, y + 3, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x + 2, y - 3, x + 2, y + 3, C_VGA_BLACK);
-
     draw_px(g, hdc_ptr, x + 2, y - 1, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x - 4, y, x - 6, y, C_VGA_BLACK);
 }
@@ -1802,13 +1470,10 @@ static void draw_mini_bee_race(const BGC_Game *g, void *hdc_ptr, int x, int y, l
 static void draw_black_bug(const BGC_Game *g, void *hdc_ptr, int x, int y, long anim_frame) {
     int leg_step = ((anim_frame % 2l) == 0) ? 2 : -2;
     int wing_up  = ((anim_frame % 2l) == 0) ? -3 : -1;
-
     draw_line_simple(g, hdc_ptr, x - 5, y - 2, x - 9, y - 7, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x - 4, y - 3, x - 7, y - 8, C_VGA_BLACK);
-
     draw_line_simple(g, hdc_ptr, x - 2, y + 4, x - 4 + leg_step, y + 8, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x + 2, y + 4, x + 4 + leg_step, y + 8, C_VGA_BLACK);
-
     draw_circle_fill(g, hdc_ptr, x + 1, y - 3 + wing_up, 3, C_VGA_WING, 1);
     draw_circle_fill(g, hdc_ptr, x, y, 5, C_VGA_BLACK, 1);
     draw_circle_fill(g, hdc_ptr, x - 3, y - 2, 2, C_VGA_WING, 1);
@@ -1817,11 +1482,9 @@ static void draw_black_bug(const BGC_Game *g, void *hdc_ptr, int x, int y, long 
 
 static void draw_mini_bug_race(const BGC_Game *g, void *hdc_ptr, int x, int y, long anim_frame) {
     int leg_step = ((anim_frame % 2l) == 0) ? 1 : -1;
-
     draw_line_simple(g, hdc_ptr, x - 3, y - 2, x - 6, y - 5, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x - 2, y + 3, x - 3 + leg_step, y + 6, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, x + 2, y + 3, x + 3 + leg_step, y + 6, C_VGA_BLACK);
-
     draw_circle_fill(g, hdc_ptr, x, y, 4, C_VGA_BLACK, 1);
     draw_px(g, hdc_ptr, x - 2, y - 1, C_VGA_RED);
 }
@@ -1848,11 +1511,9 @@ static void draw_mini_gold_bar_race(const BGC_Game *g, void *hdc_ptr, int x, int
 }
 
 static void draw_mouse_cursor(const BGC_Game *g, void *hdc_ptr) {
-    int mx = g->mouse.x;
-    int my = g->mouse.y;
+    int mx = g->mouse.x, my = g->mouse.y;
     if (!g->mouse.available) return;
     if (mx < 0 || mx >= SCR_W || my < 0 || my >= SCR_H) return;
-
     draw_line_simple(g, hdc_ptr, mx, my, mx, my + 7, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, mx, my, mx + 5, my + 5, C_VGA_BLACK);
     draw_line_simple(g, hdc_ptr, mx + 2, my + 4, mx + 5, my + 5, C_VGA_BLACK);
@@ -1861,19 +1522,12 @@ static void draw_mouse_cursor(const BGC_Game *g, void *hdc_ptr) {
     draw_px(g, hdc_ptr, mx + 2, my + 3, C_VGA_WING);
 }
 
-/* ============================================================================
- * 8. SINGLE & BEERACE GAMEPLAY LOGIC (+5.5% SPEED & SMOOTH BEE SPEED)
- * ============================================================================ */
-
 static int is_gameplay_screen(const BGC_Game *g) {
     return (g->screen == SCREEN_PLAYING || g->screen == SCREEN_BEERACE) ? 1 : 0;
 }
 
 static int mouse_allowed_in_mode(const BGC_Game *g) {
-    if (is_gameplay_screen(g) &&
-        (g->ctrl_source == CTRL_SRC_KEYBOARD || g->ctrl_source == CTRL_SRC_GAMEPAD)) {
-        return 0;
-    }
+    if (is_gameplay_screen(g) && (g->ctrl_source == CTRL_SRC_KEYBOARD || g->ctrl_source == CTRL_SRC_GAMEPAD)) return 0;
     return 1;
 }
 
@@ -1899,7 +1553,6 @@ static int surge_x_from_phase(int phase) {
     return  0;
 }
 
-/* Birim hizi tam %5.5 (1.055x) ileri tasiyan birikimli adim hesaplayici */
 static int advance_scaled_units(long *accum, int base_units) {
     long total = (*accum) + ((long)base_units * BGC_SPEED_NUM);
     int steps = (int)(total / BGC_SPEED_DEN);
@@ -1915,12 +1568,12 @@ static void spawn_single_gold_slot(BGC_Game *g, int idx) {
 
 static void spawn_single_bug_slot(BGC_Game *g, int idx) {
     if (idx < 0 || idx >= MAX_BUGS) return;
-    g->bug_x[idx] = SCR_W + 12 + (idx * 22);
+    g->bug_x[idx] = SCR_W + 16 + (idx * 26);
     g->bug_y[idx] = random_y_in_range(16, SCR_H - 30);
     g->bug_phase[idx] = (idx * 7 + rand()) & 31;
     g->bug_vx_phase[idx] = (idx * 5 + rand()) & 31;
-    g->bug_speed[idx] = 3 + (idx % 2) + (g->score / 60);
-    if (g->bug_speed[idx] > 8) g->bug_speed[idx] = 8;
+    g->bug_speed[idx] = 2 + (idx % 2) + (g->score / 90);
+    if (g->bug_speed[idx] > 6) g->bug_speed[idx] = 6;
 }
 
 static void spawn_single_gold_bar(BGC_Game *g) {
@@ -1932,11 +1585,12 @@ static void spawn_single_gold_bar(BGC_Game *g) {
 static void start_single_game(BGC_Game *g) {
     int i;
     g->host_is_p1 = 1;
-    g->bee_x = SCR_W / 5;
+    g->bee_x = SCR_W / 4;
     g->bee_y = SCR_H / 2;
-    g->bee_vx = 0;
+    g->bee_vx = 1;
     g->bee_vy = 0;
-    g->sub_step = 0;
+    g->sub_step_x = 0;
+    g->sub_step_y = 0;
     g->score = 0;
     g->health = 100;
     g->game_over = 0;
@@ -1963,12 +1617,12 @@ static void spawn_racer_gold_slot(Racer *r, int idx, int pane_w, int pane_h, int
 static void spawn_racer_bug_slot(Racer *r, int idx, int pane_w, int pane_h, int seed_offset) {
     int max_y = (pane_h > 44) ? (pane_h - 24) : 24;
     if (idx < 0 || idx >= MAX_BUGS) return;
-    r->bug_x[idx] = pane_w + 8 + (idx * 15);
+    r->bug_x[idx] = pane_w + 12 + (idx * 18);
     r->bug_y[idx] = 14 + ((rand() + seed_offset * 3 + idx * 17) % (max_y - 12));
     r->bug_phase[idx] = (idx * 5 + seed_offset + rand()) & 31;
     r->bug_vx_phase[idx] = (idx * 7 + seed_offset + rand()) & 31;
-    r->bug_speed[idx] = 3 + (idx % 2) + (r->score / 60);
-    if (r->bug_speed[idx] > 8) r->bug_speed[idx] = 8;
+    r->bug_speed[idx] = 2 + (idx % 2) + (r->score / 90);
+    if (r->bug_speed[idx] > 6) r->bug_speed[idx] = 6;
 }
 
 static void spawn_racer_gold_bar(Racer *r, int pane_w, int pane_h, int seed_offset) {
@@ -1980,11 +1634,12 @@ static void spawn_racer_gold_bar(Racer *r, int pane_w, int pane_h, int seed_offs
 
 static void init_racer(Racer *r, int pane_w, int pane_h, int seed_offset) {
     int i;
-    r->x = pane_w / 5;
+    r->x = pane_w / 4;
     r->y = pane_h / 2;
-    r->vx = 0;
+    r->vx = 1;
     r->vy = 0;
-    r->sub_step = 0;
+    r->sub_step_x = 0;
+    r->sub_step_y = 0;
     r->score = 0;
     r->health = 100;
     r->dead = 0;
@@ -2026,15 +1681,20 @@ static void launch_beerace_match(BGC_Game *g) {
     set_dualsense_led_from_health(g, 100);
 }
 
+/* Arı ileri doğru sabit akışta ilerler; dx < 0 ile geri çekilebilir, dx > 0 ile ileri itilebilir */
 static void apply_smooth_move_single(BGC_Game *g, int dx, int dy, int is_tap) {
     int v_step = is_tap ? 2 : 1;
     int max_up = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? -4 : -3;
     int max_dn = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ?  4 :  3;
-    (void)dx;
 
     if (g->screen != SCREEN_PLAYING || g->game_over) return;
 
-    g->bee_vx = 0;
+    if (dx < 0) {
+        g->bee_vx = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? -3 : -2;
+    } else if (dx > 0) {
+        g->bee_vx = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ?  3 :  2;
+    }
+
     if (dy < 0) {
         if (g->bee_vy > 0) g->bee_vy = 0;
         g->bee_vy -= v_step;
@@ -2047,8 +1707,8 @@ static void apply_smooth_move_single(BGC_Game *g, int dx, int dy, int is_tap) {
 }
 
 static void update_smooth_mouse_follow_single(BGC_Game *g) {
-    int diff_y;
-    int gain = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? 8 : 10;
+    int diff_y, diff_x;
+    int gain = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? 7 : 9;
     int max_spd = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? 3 : 2;
 
     if (!g->mouse.follow_mode || !mouse_allowed_in_mode(g)) return;
@@ -2061,20 +1721,34 @@ static void update_smooth_mouse_follow_single(BGC_Game *g) {
         if (g->bee_vy > max_spd) g->bee_vy = max_spd;
         if (g->bee_vy < -max_spd) g->bee_vy = -max_spd;
     }
+
+    diff_x = g->mouse.x - g->bee_x;
+    if (g->mouse.right_down || diff_x < -12) {
+        g->bee_vx = -2;
+    } else if (diff_x > 16) {
+        g->bee_vx = 2;
+    }
 }
 
 static void update_smooth_bee_physics(BGC_Game *g) {
-    int vy_step;
+    int vx_step, vy_step;
     if (g->screen != SCREEN_PLAYING || g->game_over) return;
 
     update_smooth_mouse_follow_single(g);
 
-    g->bee_x = SCR_W / 5;
-    g->bee_vx = 0;
-    vy_step = advance_scaled_units(&g->sub_step, g->bee_vy);
+    /* Varsayilan ileri akis (+1) + geri/ileri manevra katkisi */
+    if (g->bee_vx == 0) g->bee_vx = 1;
+    vx_step = advance_scaled_units(&g->sub_step_x, g->bee_vx);
+    if (vx_step == 0 && g->bee_vx > 0 && ((g->tick % 2l) == 0)) vx_step = 1;
+    g->bee_x += vx_step;
+    g->bee_vx = 1;
+
+    vy_step = advance_scaled_units(&g->sub_step_y, g->bee_vy);
     g->bee_y += vy_step;
     g->bee_vy = g->bee_vy / 2;
 
+    if (g->bee_x < 12) g->bee_x = 12;
+    if (g->bee_x > SCR_W - 24) g->bee_x = SCR_W - 24;
     if (g->bee_y < 10) { g->bee_y = 10; g->bee_vy = 0; }
     if (g->bee_y > SCR_H - 26) { g->bee_y = SCR_H - 26; g->bee_vy = 0; }
 }
@@ -2083,11 +1757,12 @@ static void apply_smooth_move_racer(const BGC_Game *g, Racer *r, int dx, int dy,
     int v_step = is_tap ? 2 : 1;
     int max_up = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? -4 : -3;
     int max_dn = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ?  4 :  3;
-    (void)dx;
 
     if (r->dead) return;
 
-    r->vx = 0;
+    if (dx < 0) r->vx = -2;
+    else if (dx > 0) r->vx = 2;
+
     if (dy < 0) {
         if (r->vy > 0) r->vy = 0;
         r->vy -= v_step;
@@ -2102,10 +1777,9 @@ static void apply_smooth_move_racer(const BGC_Game *g, Racer *r, int dx, int dy,
 static void update_smooth_mouse_follow_racer(const BGC_Game *g, Racer *r, int pane_w, int pane_h, int x_offset) {
     int target_y = g->mouse.y;
     int diff_y;
-    int gain = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? 8 : 10;
+    int gain = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? 7 : 9;
     int max_spd = (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? 3 : 2;
-    (void)pane_w;
-    (void)x_offset;
+    (void)pane_w; (void)x_offset;
 
     if (!g->mouse.follow_mode || !mouse_allowed_in_mode(g)) return;
     if (!g->mouse.available || r->dead) return;
@@ -2118,40 +1792,47 @@ static void update_smooth_mouse_follow_racer(const BGC_Game *g, Racer *r, int pa
         if (r->vy > max_spd) r->vy = max_spd;
         if (r->vy < -max_spd) r->vy = -max_spd;
     }
+    if (g->mouse.right_down) r->vx = -2;
 }
 
-static void update_smooth_racer_physics(Racer *r, int pane_w, int pane_h) {
-    int vy_step;
+static void update_smooth_racer_physics(Racer *r, int pane_w, int pane_h, long tick) {
+    int vx_step, vy_step;
     if (r->dead) return;
 
-    r->x = pane_w / 5;
-    r->vx = 0;
-    vy_step = advance_scaled_units(&r->sub_step, r->vy);
+    if (r->vx == 0) r->vx = 1;
+    vx_step = advance_scaled_units(&r->sub_step_x, r->vx);
+    if (vx_step == 0 && r->vx > 0 && ((tick % 2l) == 0)) vx_step = 1;
+    r->x += vx_step;
+    r->vx = 1;
+
+    vy_step = advance_scaled_units(&r->sub_step_y, r->vy);
     r->y += vy_step;
     r->vy = r->vy / 2;
 
+    if (r->x < 10) r->x = 10;
+    if (r->x > pane_w - 14) r->x = pane_w - 14;
     if (r->y < 24) { r->y = 24; r->vy = 0; }
     if (r->y > pane_h - 25) { r->y = pane_h - 25; r->vy = 0; }
 }
 
 static void step_racer(BGC_Game *g, Racer *r, int pane_w, int pane_h, int x_offset, int is_p2, int seed_offset) {
-    long world_move = (long)(2 + (int)((g->tick * BGC_SPEED_NUM) / BGC_SPEED_DEN) - (int)g->tick);
+    long world_move = (long)(1 + (int)((g->tick * BGC_SPEED_NUM) / BGC_SPEED_DEN) - (int)g->tick);
     int i;
     if (r->dead) return;
 
     if (is_p2 && g->mouse.act_as_pad2 && !g->pad2.connected) {
         update_smooth_mouse_follow_racer(g, r, pane_w, pane_h, x_offset);
     }
-    update_smooth_racer_physics(r, pane_w, pane_h);
+    update_smooth_racer_physics(r, pane_w, pane_h, g->tick);
 
     for (i = 0; i < MAX_GOLDS; i++) {
-        int g_spd = (int)(((long)(4 + (i % 2)) * BGC_SPEED_NUM) / BGC_SPEED_DEN) + (int)world_move;
+        int g_spd = (int)(((long)(3 + (i % 2)) * BGC_SPEED_NUM) / BGC_SPEED_DEN) + (int)world_move;
         r->gold_x[i] -= g_spd;
         if (r->gold_x[i] < 6) {
             g->total_dodged++;
             spawn_racer_gold_slot(r, i, pane_w, pane_h, seed_offset + (int)g->tick);
         }
-        if (abs(r->x - r->gold_x[i]) < 10 && abs(r->y - r->gold_y[i]) < 10) {
+        if (abs(r->x - r->gold_x[i]) < 11 && abs(r->y - r->gold_y[i]) < 11) {
             r->score += 10;
             if (!is_p2) g->total_coins++;
             r->health += 15;
@@ -2166,11 +1847,10 @@ static void step_racer(BGC_Game *g, Racer *r, int pane_w, int pane_h, int x_offs
         spawn_racer_gold_bar(r, pane_w, pane_h, seed_offset + (int)g->tick);
     }
     if (r->gold_bar_active) {
-        int b_spd = (int)((4l * BGC_SPEED_NUM) / BGC_SPEED_DEN) + (int)world_move;
+        int b_spd = (int)((3l * BGC_SPEED_NUM) / BGC_SPEED_DEN) + (int)world_move;
         r->gold_bar_x -= b_spd;
-        if (r->gold_bar_x < 8) {
-            r->gold_bar_active = 0;
-        } else if (abs(r->x - r->gold_bar_x) < 11 && abs(r->y - r->gold_bar_y) < 10) {
+        if (r->gold_bar_x < 8) r->gold_bar_active = 0;
+        else if (abs(r->x - r->gold_bar_x) < 12 && abs(r->y - r->gold_bar_y) < 11) {
             r->score += 30;
             if (!is_p2) g->total_bars++;
             r->health += 25;
@@ -2185,9 +1865,7 @@ static void step_racer(BGC_Game *g, Racer *r, int pane_w, int pane_h, int x_offs
         int vx_step = 0;
         int spd_scaled = (int)(((long)r->bug_speed[i] * BGC_SPEED_NUM) / BGC_SPEED_DEN);
         r->bug_vx_phase[i] = (r->bug_vx_phase[i] + 1) & 31;
-        if ((r->bug_vx_phase[i] & 1) == 0) {
-            vx_step = surge_x_from_phase(r->bug_vx_phase[i]);
-        }
+        if ((r->bug_vx_phase[i] & 1) == 0) vx_step = surge_x_from_phase(r->bug_vx_phase[i]);
         r->bug_x[i] -= spd_scaled + vx_step;
         if (r->bug_x[i] > pane_w + 18) r->bug_x[i] = pane_w + 18;
 
@@ -2201,16 +1879,12 @@ static void step_racer(BGC_Game *g, Racer *r, int pane_w, int pane_h, int x_offs
             g->total_dodged++;
             spawn_racer_bug_slot(r, i, pane_w, pane_h, seed_offset + (int)g->tick);
         }
-        if (abs(r->x - r->bug_x[i]) < 10 && abs(r->y - r->bug_y[i]) < 10) {
-            r->health -= 35;
+        if (abs(r->x - r->bug_x[i]) < 9 && abs(r->y - r->bug_y[i]) < 9) {
+            r->health -= 25;
             bgc_play_tone(g, 3);
             trigger_rumble_and_led(g, 48000, 48000, 5, 240, 25, 25);
             spawn_racer_bug_slot(r, i, pane_w, pane_h, seed_offset + (int)g->tick);
-            if (r->health <= 0) {
-                r->health = 0;
-                r->dead = 1;
-                return;
-            }
+            if (r->health <= 0) { r->health = 0; r->dead = 1; return; }
         }
     }
 }
@@ -2220,37 +1894,18 @@ static void step_beerace(BGC_Game *g) {
     if (!g->race_started || g->race_over) return;
 
     g->regen_timer_ticks++;
-    if (g->regen_timer_ticks >= 480l) {
+    if (g->regen_timer_ticks >= 420l) {
         g->regen_timer_ticks = 0;
-        if (!g->p1.dead && g->p1.health < 100) {
-            g->p1.health += 2;
-            if (g->p1.health > 100) g->p1.health = 100;
-        }
-        if (!g->p2.dead && g->p2.health < 100) {
-            g->p2.health += 2;
-            if (g->p2.health > 100) g->p2.health = 100;
-        }
+        if (!g->p1.dead && g->p1.health < 100) { g->p1.health += 3; if (g->p1.health > 100) g->p1.health = 100; }
+        if (!g->p2.dead && g->p2.health < 100) { g->p2.health += 3; if (g->p2.health > 100) g->p2.health = 100; }
     }
 
     step_racer(g, &g->p1, half_w, SCR_H, 0, 0, 7);
     step_racer(g, &g->p2, half_w, SCR_H, half_w, 1, 19);
 
-    if (g->p1.dead && !g->p2.dead) {
-        g->race_over = 1;
-        g->race_winner = 2;
-        g->gameover_idx = 0;
-        record_score_secure(g, g->p2.score);
-    } else if (g->p2.dead && !g->p1.dead) {
-        g->race_over = 1;
-        g->race_winner = 1;
-        g->gameover_idx = 0;
-        record_score_secure(g, g->p1.score);
-    } else if (g->p1.dead && g->p2.dead) {
-        g->race_over = 1;
-        g->race_winner = (g->p1.score >= g->p2.score) ? 1 : 2;
-        g->gameover_idx = 0;
-        record_score_secure(g, (g->p1.score >= g->p2.score) ? g->p1.score : g->p2.score);
-    }
+    if (g->p1.dead && !g->p2.dead) { g->race_over = 1; g->race_winner = 2; g->gameover_idx = 0; record_score_secure(g, g->p2.score); }
+    else if (g->p2.dead && !g->p1.dead) { g->race_over = 1; g->race_winner = 1; g->gameover_idx = 0; record_score_secure(g, g->p1.score); }
+    else if (g->p1.dead && g->p2.dead) { g->race_over = 1; g->race_winner = (g->p1.score >= g->p2.score) ? 1 : 2; g->gameover_idx = 0; record_score_secure(g, (g->p1.score >= g->p2.score) ? g->p1.score : g->p2.score); }
 }
 
 static void step_single_game(BGC_Game *g) {
@@ -2260,13 +1915,13 @@ static void step_single_game(BGC_Game *g) {
     update_smooth_bee_physics(g);
 
     for (i = 0; i < MAX_GOLDS; i++) {
-        int g_spd = (int)(((long)(4 + (i % 2)) * BGC_SPEED_NUM) / BGC_SPEED_DEN);
+        int g_spd = (int)(((long)(3 + (i % 2)) * BGC_SPEED_NUM) / BGC_SPEED_DEN);
         g->gold_x[i] -= g_spd;
         if (g->gold_x[i] < 8) {
             g->total_dodged++;
             spawn_single_gold_slot(g, i);
         }
-        if (abs(g->bee_x - g->gold_x[i]) < 13 && abs(g->bee_y - g->gold_y[i]) < 13) {
+        if (abs(g->bee_x - g->gold_x[i]) < 14 && abs(g->bee_y - g->gold_y[i]) < 14) {
             g->score += 10;
             g->total_coins++;
             g->health += 15;
@@ -2277,15 +1932,12 @@ static void step_single_game(BGC_Game *g) {
         }
     }
 
-    if (!g->gold_bar_active && ((g->tick % 110l) == 0)) {
-        spawn_single_gold_bar(g);
-    }
+    if (!g->gold_bar_active && ((g->tick % 110l) == 0)) spawn_single_gold_bar(g);
     if (g->gold_bar_active) {
-        int b_spd = (int)((4l * BGC_SPEED_NUM) / BGC_SPEED_DEN);
+        int b_spd = (int)((3l * BGC_SPEED_NUM) / BGC_SPEED_DEN);
         g->gold_bar_x -= b_spd;
-        if (g->gold_bar_x < 8) {
-            g->gold_bar_active = 0;
-        } else if (abs(g->bee_x - g->gold_bar_x) < 15 && abs(g->bee_y - g->gold_bar_y) < 13) {
+        if (g->gold_bar_x < 8) g->gold_bar_active = 0;
+        else if (abs(g->bee_x - g->gold_bar_x) < 16 && abs(g->bee_y - g->gold_bar_y) < 14) {
             g->score += 30;
             g->total_bars++;
             g->health += 25;
@@ -2300,9 +1952,7 @@ static void step_single_game(BGC_Game *g) {
         int vx_step = 0;
         int spd_scaled = (int)(((long)g->bug_speed[i] * BGC_SPEED_NUM) / BGC_SPEED_DEN);
         g->bug_vx_phase[i] = (g->bug_vx_phase[i] + 1) & 31;
-        if ((g->bug_vx_phase[i] & 1) == 0) {
-            vx_step = surge_x_from_phase(g->bug_vx_phase[i]);
-        }
+        if ((g->bug_vx_phase[i] & 1) == 0) vx_step = surge_x_from_phase(g->bug_vx_phase[i]);
         g->bug_x[i] -= spd_scaled + vx_step;
         if (g->bug_x[i] > SCR_W + 24) g->bug_x[i] = SCR_W + 24;
 
@@ -2316,8 +1966,8 @@ static void step_single_game(BGC_Game *g) {
             g->total_dodged++;
             spawn_single_bug_slot(g, i);
         }
-        if (abs(g->bee_x - g->bug_x[i]) < 13 && abs(g->bee_y - g->bug_y[i]) < 13) {
-            g->health -= 35;
+        if (abs(g->bee_x - g->bug_x[i]) < 11 && abs(g->bee_y - g->bug_y[i]) < 11) {
+            g->health -= 25;
             bgc_play_tone(g, 3);
             trigger_rumble_and_led(g, 48000, 48000, 5, 240, 25, 25);
             spawn_single_bug_slot(g, i);
@@ -2333,7 +1983,6 @@ static void step_single_game(BGC_Game *g) {
             }
         }
     }
-
     capture_replay_sample(g);
 }
 
@@ -2344,32 +1993,34 @@ static void step_world(BGC_Game *g) {
     if (g->video_saved_banner_ticks > 0) g->video_saved_banner_ticks--;
     if (g->replay_saved_banner_ticks > 0) g->replay_saved_banner_ticks--;
 
-    if (g->screen == SCREEN_PLAYING) {
+    if (g->screen == SCREEN_STARTUP) {
+        if (g->startup_has_vdo && g->startup_frame_count > 0) {
+            if ((g->tick % 2l) == 0) {
+                g->startup_play_idx++;
+                if (g->startup_play_idx >= g->startup_frame_count) {
+                    if (g->startup_loop) g->startup_play_idx = 0;
+                    else skip_startup_to_menu(g);
+                }
+            }
+        } else {
+            skip_startup_to_menu(g);
+        }
+    } else if (g->screen == SCREEN_PLAYING) {
         step_single_game(g);
     } else if (g->screen == SCREEN_BEERACE) {
         step_beerace(g);
     } else if (g->screen == SCREEN_MEDIA_VAULT) {
         if (g->media_tab == MEDIA_TAB_REPLAY && g->replay_playing && g->replay_count > 0) {
             g->replay_play_idx++;
-            if (g->replay_play_idx >= g->replay_count) {
-                g->replay_play_idx = 0;
-                g->replay_playing = 0;
-            }
+            if (g->replay_play_idx >= g->replay_count) { g->replay_play_idx = 0; g->replay_playing = 0; }
         } else if (g->media_tab == MEDIA_TAB_VIDEO && g->video_playing && g->video_frame_count > 0) {
             if ((g->tick % 2l) == 0) {
                 g->video_play_idx++;
-                if (g->video_play_idx >= g->video_frame_count) {
-                    g->video_play_idx = 0;
-                    g->video_playing = 0;
-                }
+                if (g->video_play_idx >= g->video_frame_count) { g->video_play_idx = 0; g->video_playing = 0; }
             }
         }
     }
 }
-
-/* ============================================================================
- * 9. UNIFIED MEDIA VAULT, MENUS & TARGET MATRIX
- * ============================================================================ */
 
 static void sync_media_tab_state(BGC_Game *g) {
     g->replay_play_idx = 0;
@@ -2409,25 +2060,15 @@ static void save_current_media_to_device(BGC_Game *g) {
 }
 
 static void toggle_current_media_play(BGC_Game *g) {
-    if (g->media_tab == MEDIA_TAB_PHOTO) {
-        save_current_media_to_device(g);
-    } else if (g->media_tab == MEDIA_TAB_REPLAY) {
-        if (g->replay_count > 0) g->replay_playing = !g->replay_playing;
-    } else if (g->media_tab == MEDIA_TAB_VIDEO) {
-        if (g->video_frame_count > 0) g->video_playing = !g->video_playing;
-    }
+    if (g->media_tab == MEDIA_TAB_PHOTO) save_current_media_to_device(g);
+    else if (g->media_tab == MEDIA_TAB_REPLAY) { if (g->replay_count > 0) g->replay_playing = !g->replay_playing; }
+    else if (g->media_tab == MEDIA_TAB_VIDEO) { if (g->video_frame_count > 0) g->video_playing = !g->video_playing; }
 }
 
 static void activate_pause_item(BGC_Game *g) {
-    if (g->pause_idx == 0) {
-        g->screen = g->prev_screen;
-    } else if (g->pause_idx == 1) {
-        g->settings_idx = 0;
-        g->screen = SCREEN_SETTINGS;
-    } else if (g->pause_idx == 2) {
-        g->menu_idx = 0;
-        g->screen = SCREEN_MAIN_MENU;
-    }
+    if (g->pause_idx == 0) g->screen = g->prev_screen;
+    else if (g->pause_idx == 1) { g->settings_idx = 0; g->screen = SCREEN_SETTINGS; }
+    else if (g->pause_idx == 2) { g->menu_idx = 0; g->screen = SCREEN_MAIN_MENU; }
 }
 
 static void activate_gameover_item(BGC_Game *g, int is_race) {
@@ -2435,10 +2076,7 @@ static void activate_gameover_item(BGC_Game *g, int is_race) {
         if (is_race) launch_beerace_match(g);
         else start_single_game(g);
     } else if (g->gameover_idx == 1) {
-        g->menu_idx = 0;
-        g->game_over = 0;
-        g->race_over = 0;
-        g->race_started = 0;
+        g->menu_idx = 0; g->game_over = 0; g->race_over = 0; g->race_started = 0;
         g->screen = SCREEN_MAIN_MENU;
     } else if (g->gameover_idx == 2) {
         g->pause_style = (g->pause_style == PAUSE_STYLE_FULL) ? PAUSE_STYLE_COMPACT : PAUSE_STYLE_FULL;
@@ -2448,48 +2086,26 @@ static void activate_gameover_item(BGC_Game *g, int is_race) {
 
 static void toggle_setting_item(BGC_Game *g) {
     g->backend = BACKEND_VGA;
-    if (g->settings_idx == 0) {
-        g->pause_style = (g->pause_style == PAUSE_STYLE_FULL) ? PAUSE_STYLE_COMPACT : PAUSE_STYLE_FULL;
-    } else if (g->settings_idx == 1) {
-        g->ctrl_speed_mode = (g->ctrl_speed_mode == CTRL_SPEED_NORMAL) ? CTRL_SPEED_FAST : CTRL_SPEED_NORMAL;
-    } else if (g->settings_idx == 2) {
-        g->mouse.follow_mode = g->mouse.follow_mode ? 0 : 1;
-    } else if (g->settings_idx == 3) {
-        g->ctrl_source = (g->ctrl_source + 1) % 4;
-    } else if (g->settings_idx == 4) {
-        g->mouse.act_as_pad2 = g->mouse.act_as_pad2 ? 0 : 1;
-    } else if (g->settings_idx == 5) {
-        g->sound_enabled = g->sound_enabled ? 0 : 1;
-    } else if (g->settings_idx == 6) {
-        g->screen = g->prev_screen;
-    }
+    if (g->settings_idx == 0) g->pause_style = (g->pause_style == PAUSE_STYLE_FULL) ? PAUSE_STYLE_COMPACT : PAUSE_STYLE_FULL;
+    else if (g->settings_idx == 1) g->ctrl_speed_mode = (g->ctrl_speed_mode == CTRL_SPEED_NORMAL) ? CTRL_SPEED_FAST : CTRL_SPEED_NORMAL;
+    else if (g->settings_idx == 2) g->mouse.follow_mode = g->mouse.follow_mode ? 0 : 1;
+    else if (g->settings_idx == 3) g->ctrl_source = (g->ctrl_source + 1) % 4;
+    else if (g->settings_idx == 4) g->mouse.act_as_pad2 = g->mouse.act_as_pad2 ? 0 : 1;
+    else if (g->settings_idx == 5) g->sound_enabled = g->sound_enabled ? 0 : 1;
+    else if (g->settings_idx == 6) g->screen = g->prev_screen;
     write_obfuscated_options(g);
 }
 
 static void activate_main_item(BGC_Game *g, int *running) {
     g->host_is_p1 = 1;
-    if (g->menu_idx == 0) {
-        start_single_game(g);
-    } else if (g->menu_idx == 1) {
-        open_beerace_lobby(g);
-    } else if (g->menu_idx == 2) {
-        g->wifi_status = 0;
-        g->screen = SCREEN_WIFI_SCORE;
-    } else if (g->menu_idx == 3) {
-        open_media_vault(g);
-    } else if (g->menu_idx == 4) {
-        g->prev_screen = SCREEN_MAIN_MENU;
-        g->screen = SCREEN_CONTROLS;
-    } else if (g->menu_idx == 5) {
-        g->prev_screen = SCREEN_MAIN_MENU;
-        g->settings_idx = 0;
-        g->screen = SCREEN_SETTINGS;
-    } else if (g->menu_idx == 6) {
-        g->prev_screen = SCREEN_MAIN_MENU;
-        g->screen = SCREEN_TARGETS_INFO;
-    } else if (g->menu_idx == 7 && running) {
-        *running = 0;
-    }
+    if (g->menu_idx == 0) start_single_game(g);
+    else if (g->menu_idx == 1) open_beerace_lobby(g);
+    else if (g->menu_idx == 2) { g->wifi_status = 0; g->screen = SCREEN_WIFI_SCORE; }
+    else if (g->menu_idx == 3) open_media_vault(g);
+    else if (g->menu_idx == 4) { g->prev_screen = SCREEN_MAIN_MENU; g->screen = SCREEN_CONTROLS; }
+    else if (g->menu_idx == 5) { g->prev_screen = SCREEN_MAIN_MENU; g->settings_idx = 0; g->screen = SCREEN_SETTINGS; }
+    else if (g->menu_idx == 6) { g->prev_screen = SCREEN_MAIN_MENU; g->screen = SCREEN_TARGETS_INFO; }
+    else if (g->menu_idx == 7 && running) *running = 0;
 }
 
 static int point_in_box(int px, int py, int bx, int by, int bw, int bh) {
@@ -2501,6 +2117,11 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
     int pause_requested = 0;
 
     poll_legacy_mouse(m);
+
+    if (g->screen == SCREEN_STARTUP) {
+        if (m->click_left || m->click_right) skip_startup_to_menu(g);
+        return;
+    }
 
     if (m->left_down && m->right_down && !m->pause_chord_fired) {
         m->pause_chord_fired = 1;
@@ -2515,10 +2136,7 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
             int y = 42 + i * 17;
             if (point_in_box(m->x, m->y, 68, y - 2, 184, 12)) {
                 g->menu_idx = i;
-                if (m->click_left) {
-                    activate_main_item(g, running);
-                    return;
-                }
+                if (m->click_left) { activate_main_item(g, running); return; }
             }
         }
         return;
@@ -2526,19 +2144,10 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
 
     if (g->screen == SCREEN_MEDIA_VAULT) {
         if (m->click_left) {
-            if (point_in_box(m->x, m->y, 12, 6, 92, 10)) {
-                set_media_tab(g, MEDIA_TAB_PHOTO);
-                return;
-            } else if (point_in_box(m->x, m->y, 114, 6, 92, 10)) {
-                set_media_tab(g, MEDIA_TAB_REPLAY);
-                return;
-            } else if (point_in_box(m->x, m->y, 216, 6, 92, 10)) {
-                set_media_tab(g, MEDIA_TAB_VIDEO);
-                return;
-            } else if (point_in_box(m->x, m->y, 12, 166, 296, 15)) {
-                toggle_current_media_play(g);
-                return;
-            }
+            if (point_in_box(m->x, m->y, 12, 6, 92, 10)) { set_media_tab(g, MEDIA_TAB_PHOTO); return; }
+            else if (point_in_box(m->x, m->y, 114, 6, 92, 10)) { set_media_tab(g, MEDIA_TAB_REPLAY); return; }
+            else if (point_in_box(m->x, m->y, 216, 6, 92, 10)) { set_media_tab(g, MEDIA_TAB_VIDEO); return; }
+            else if (point_in_box(m->x, m->y, 12, 166, 296, 15)) { toggle_current_media_play(g); return; }
         }
         return;
     }
@@ -2550,37 +2159,22 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
                 int y = by + 30 + i * 22;
                 if (point_in_box(m->x, m->y, bx + 10, y - 3, bw - 20, 14)) {
                     g->gameover_idx = i;
-                    if (m->click_left) {
-                        activate_gameover_item(g, 0);
-                        return;
-                    }
+                    if (m->click_left) { activate_gameover_item(g, 0); return; }
                 }
             }
             return;
         }
-
-        if (pause_requested) {
-            g->prev_screen = SCREEN_PLAYING;
-            g->pause_idx = 0;
-            g->screen = SCREEN_PAUSED;
-            return;
-        }
-
-        if (!m->follow_mode && mouse_allowed_in_mode(g) &&
-            (m->left_down || m->y != m->prev_y)) {
+        if (pause_requested) { g->prev_screen = SCREEN_PLAYING; g->pause_idx = 0; g->screen = SCREEN_PAUSED; return; }
+        if (!m->follow_mode && mouse_allowed_in_mode(g) && (m->left_down || m->right_down || m->y != m->prev_y || m->x != m->prev_x)) {
+            int mdx = m->right_down ? -1 : 0;
             int mdy = 0;
             if (m->y < g->bee_y - 4) mdy = -1;
             else if (m->y > g->bee_y + 4) mdy = 1;
-            if (mdy != 0) {
-                apply_smooth_move_single(g, 0, mdy, m->click_left ? 1 : 0);
-            }
+            if (mdx != 0 || mdy != 0) apply_smooth_move_single(g, mdx, mdy, m->click_left ? 1 : 0);
         }
     } else if (g->screen == SCREEN_BEERACE) {
         if (!g->race_started) {
-            if (m->click_left && point_in_box(m->x, m->y, 54, 108, 212, 20)) {
-                launch_beerace_match(g);
-                return;
-            }
+            if (m->click_left && point_in_box(m->x, m->y, 54, 108, 212, 20)) { launch_beerace_match(g); return; }
             return;
         }
         if (g->race_over) {
@@ -2589,29 +2183,18 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
                 int y = by + 30 + i * 22;
                 if (point_in_box(m->x, m->y, bx + 10, y - 3, bw - 20, 14)) {
                     g->gameover_idx = i;
-                    if (m->click_left) {
-                        activate_gameover_item(g, 1);
-                        return;
-                    }
+                    if (m->click_left) { activate_gameover_item(g, 1); return; }
                 }
             }
             return;
         }
-        if (pause_requested) {
-            g->prev_screen = SCREEN_BEERACE;
-            g->pause_idx = 0;
-            g->screen = SCREEN_PAUSED;
-            return;
-        }
-        if (!m->follow_mode && m->act_as_pad2 && !g->pad2.connected && mouse_allowed_in_mode(g) &&
-            (m->left_down || m->y != m->prev_y)) {
+        if (pause_requested) { g->prev_screen = SCREEN_BEERACE; g->pause_idx = 0; g->screen = SCREEN_PAUSED; return; }
+        if (!m->follow_mode && m->act_as_pad2 && !g->pad2.connected && mouse_allowed_in_mode(g) && (m->left_down || m->y != m->prev_y)) {
             int pdy = 0;
             g->p2_ready = 1;
             if (m->y < g->p2.y - 4) pdy = -1;
             else if (m->y > g->p2.y + 4) pdy = 1;
-            if (pdy != 0) {
-                apply_smooth_move_racer(g, &g->p2, 0, pdy, m->click_left ? 1 : 0);
-            }
+            if (pdy != 0) apply_smooth_move_racer(g, &g->p2, 0, pdy, m->click_left ? 1 : 0);
         }
     } else if (g->screen == SCREEN_PAUSED) {
         int bx = (g->pause_style == PAUSE_STYLE_COMPACT) ? 78 : 58;
@@ -2623,75 +2206,56 @@ static void apply_mouse_to_game(BGC_Game *g, int *running) {
             int y = sy + i * 18;
             if (point_in_box(m->x, m->y, bx + 10, y - 2, bw - 20, 12)) {
                 g->pause_idx = i;
-                if (m->click_left) {
-                    activate_pause_item(g);
-                    return;
-                }
+                if (m->click_left) { activate_pause_item(g); return; }
             }
         }
-        if (m->click_right) {
-            g->screen = g->prev_screen;
-        }
+        if (m->click_right) g->screen = g->prev_screen;
     } else if (g->screen == SCREEN_SETTINGS) {
         int i;
         for (i = 0; i < SETTINGS_COUNT; i++) {
             int y = 38 + i * 19;
             if (point_in_box(m->x, m->y, 44, y - 2, 232, 12)) {
                 g->settings_idx = i;
-                if (m->click_left) {
-                    toggle_setting_item(g);
-                    return;
-                }
+                if (m->click_left) { toggle_setting_item(g); return; }
             }
         }
         if (m->click_right) g->screen = g->prev_screen;
     } else if (g->screen == SCREEN_CONTROLS || g->screen == SCREEN_TARGETS_INFO) {
-        if (m->click_left && point_in_box(m->x, m->y, 84, 156, 152, 15)) {
-            g->screen = g->prev_screen;
-        } else if (m->click_right) {
+        if ((m->click_left && point_in_box(m->x, m->y, 84, 156, 152, 15)) || m->click_right) {
             g->screen = g->prev_screen;
         }
     } else if (g->screen == SCREEN_WIFI_SCORE) {
-        if (m->click_left && point_in_box(m->x, m->y, 68, 124, 184, 15)) {
-            compare_score_over_wifi_ip(g);
-        } else if (m->click_right) {
-            g->screen = SCREEN_MAIN_MENU;
-        }
+        if (m->click_left && point_in_box(m->x, m->y, 68, 124, 184, 15)) compare_score_over_wifi_ip(g);
+        else if (m->click_right) g->screen = SCREEN_MAIN_MENU;
     }
 }
 
 static void draw_capture_banners(const BGC_Game *g, void *hdc_ptr) {
-    if (g->video_recording) {
-        draw_box(g, hdc_ptr, 250, 16, 64, 11, C_VGA_RED, 1);
-        draw_str_5x7(g, hdc_ptr, 255, 18, "REC VDO", C_VGA_WING);
-    } else if (g->video_saved_banner_ticks > 0) {
-        draw_box(g, hdc_ptr, 214, 16, 100, 11, C_VGA_PANEL, 1);
-        draw_str_5x7(g, hdc_ptr, 219, 18, "VDO SAVED", C_VGA_BLACK);
+    if (g->video_recording) { draw_box(g, hdc_ptr, 250, 16, 64, 11, C_VGA_RED, 1); draw_str_5x7(g, hdc_ptr, 255, 18, "REC VDO", C_VGA_WING); }
+    else if (g->video_saved_banner_ticks > 0) { draw_box(g, hdc_ptr, 214, 16, 100, 11, C_VGA_PANEL, 1); draw_str_5x7(g, hdc_ptr, 219, 18, "VDO SAVED", C_VGA_BLACK); }
+    if (g->shot_saved_banner_ticks > 0) { draw_box(g, hdc_ptr, 214, 28, 100, 11, C_VGA_PANEL, 1); draw_str_5x7(g, hdc_ptr, 219, 30, "BMP SAVED", C_VGA_BLACK); }
+    if (g->replay_saved_banner_ticks > 0) { draw_box(g, hdc_ptr, 214, 40, 100, 11, C_VGA_PANEL, 1); draw_str_5x7(g, hdc_ptr, 219, 42, "RPL SAVED", C_VGA_BLACK); }
+}
+
+static void render_startup_video(BGC_Game *g, void *hdc_ptr) {
+    if (g->startup_has_vdo && g->startup_frame_count > 0 && g->startup_frames[g->startup_play_idx]) {
+        blit_frame_to_screen(g, hdc_ptr, g->startup_frames[g->startup_play_idx]);
+    } else {
+        draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
     }
-    if (g->shot_saved_banner_ticks > 0) {
-        draw_box(g, hdc_ptr, 214, 28, 100, 11, C_VGA_PANEL, 1);
-        draw_str_5x7(g, hdc_ptr, 219, 30, "BMP SAVED", C_VGA_BLACK);
-    }
-    if (g->replay_saved_banner_ticks > 0) {
-        draw_box(g, hdc_ptr, 214, 40, 100, 11, C_VGA_PANEL, 1);
-        draw_str_5x7(g, hdc_ptr, 219, 42, "RPL SAVED", C_VGA_BLACK);
-    }
+    draw_box(g, hdc_ptr, 12, SCR_H - 22, SCR_W - 24, 12, C_VGA_PANEL, 1);
+    draw_str_5x7(g, hdc_ptr, 20, SCR_H - 19, "STARTUP LOOP - PRESS ENTER/SPACE/CLICK", C_VGA_BLACK);
+    draw_mouse_cursor(g, hdc_ptr);
 }
 
 static void render_gameover_at_pause_pos(const BGC_Game *g, void *hdc_ptr, const char *header_txt) {
     const char *items[3];
     char style_line[32];
-    int bx = 58, by = 42, bw = 204, bh = 114;
-    int i;
-
+    int bx = 58, by = 42, bw = 204, bh = 114, i;
     sprintf(style_line, "STYLE: %s", (g->pause_style == PAUSE_STYLE_COMPACT) ? "COMPACT" : "FULL");
-    items[0] = "RETRY GAME";
-    items[1] = "MAIN MENU";
-    items[2] = style_line;
-
+    items[0] = "RETRY GAME"; items[1] = "MAIN MENU"; items[2] = style_line;
     draw_box(g, hdc_ptr, bx, by, bw, bh, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, bx + 14, by + 8, header_txt, C_VGA_RED);
-
     for (i = 0; i < 3; i++) {
         int y = by + 30 + i * 22;
         if (g->gameover_idx == i) {
@@ -2703,22 +2267,16 @@ static void render_gameover_at_pause_pos(const BGC_Game *g, void *hdc_ptr, const
 }
 
 static void render_main_menu(BGC_Game *g, void *hdc_ptr) {
-    const char *items[8] = {
-        "START GAME", "BEERACE 2P", "WIFI SCORE",
-        "MEDIA VAULT", "CONTROLS", "SETTINGS", "PLATFORMS", "EXIT"
-    };
+    const char *items[8] = { "START GAME", "BEERACE 2P", "WIFI SCORE", "MEDIA VAULT", "CONTROLS", "SETTINGS", "PLATFORMS", "EXIT" };
     char best_line[48];
     int i;
-
     draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
     draw_cartoon_bee(g, hdc_ptr, 28, 40, g->tick);
     draw_black_bug(g, hdc_ptr, 292, 42, g->tick);
-
     draw_box(g, hdc_ptr, 54, 8, 212, 180, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, 62, 12, "BEE GOLD V" BGC_VERSION_STR " - 2026 KGAMER", C_VGA_BLACK);
     sprintf(best_line, "BEST:%d LAST:%d ACH:%d", g->best_score, g->last_score, g->achievement_mask);
     draw_str_5x7(g, hdc_ptr, 72, 24, best_line, C_VGA_RED);
-
     for (i = 0; i < 8; i++) {
         int y = 42 + i * 17;
         if (g->menu_idx == i) {
@@ -2732,12 +2290,10 @@ static void render_main_menu(BGC_Game *g, void *hdc_ptr) {
 }
 
 static void render_targets_info(BGC_Game *g, void *hdc_ptr) {
-    char active_line[48];
-    char st_line[48];
+    char active_line[48], st_line[48];
     draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
     draw_box(g, hdc_ptr, 16, 12, 288, 172, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, 84, 18, "SUPPORTED TARGETS", C_VGA_BLACK);
-
     sprintf(active_line, "ACTIVE BUILD: %s", bgc_get_target_name());
     draw_str_5x7(g, hdc_ptr, 24, 32, active_line, C_VGA_RED);
     draw_str_5x7(g, hdc_ptr, 24, 48, "CONSOLES : XBOX, DREAMCAST", C_VGA_BLACK);
@@ -2747,7 +2303,6 @@ static void render_targets_info(BGC_Game *g, void *hdc_ptr) {
     draw_str_5x7(g, hdc_ptr, 24, 104, "DESKTOP  : DOS WIN32 WIN64", C_VGA_BLACK);
     sprintf(st_line, "COINS:%d BARS:%d DODGE:%d", g->total_coins, g->total_bars, g->total_dodged);
     draw_str_5x7(g, hdc_ptr, 24, 118, st_line, C_VGA_BLACK);
-
     draw_box(g, hdc_ptr, 84, 156, 152, 15, C_VGA_YELLOW, 1);
     draw_str_5x7(g, hdc_ptr, 92, 160, "> ENTER OR ESC BACK", C_VGA_BLACK);
     draw_update_footer(g, hdc_ptr);
@@ -2757,19 +2312,14 @@ static void render_targets_info(BGC_Game *g, void *hdc_ptr) {
 static void render_beerace_lobby(const BGC_Game *g, void *hdc_ptr) {
     int half_w = SCR_W / 2;
     char p2_state[48];
-
     draw_viewport_env(g, hdc_ptr, 0, 0, half_w, SCR_H);
     draw_viewport_env(g, hdc_ptr, half_w, 0, SCR_W - half_w, SCR_H);
     draw_box(g, hdc_ptr, half_w - 1, 0, 2, SCR_H, C_VGA_BLACK, 0);
-
     draw_mini_bee_race(g, hdc_ptr, 36, 78, g->tick);
     draw_mini_bee_race(g, hdc_ptr, half_w + 36, 78, g->tick);
-
     draw_box(g, hdc_ptr, 26, 26, 268, 146, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, 66, 34, "BEERACE 2P - 2026 KGAMER", C_VGA_BLACK);
-
     draw_str_5x7(g, hdc_ptr, 38, 54, "HOST P1: MENU + START + PAD1", C_VGA_GRASS);
-
     if (g->p2_ready) {
         sprintf(p2_state, "P2 SLOT: GAMEPLAY ONLY READY");
         draw_str_5x7(g, hdc_ptr, 38, 70, p2_state, C_VGA_GRASS);
@@ -2777,10 +2327,8 @@ static void render_beerace_lobby(const BGC_Game *g, void *hdc_ptr) {
         draw_str_5x7(g, hdc_ptr, 38, 70, "P2 SLOT: IN-GAME ONLY (PAD2)", C_VGA_BLACK);
         draw_str_5x7(g, hdc_ptr, 38, 84, "P2 CANNOT CONTROL MENUS", C_VGA_RED);
     }
-
     draw_box(g, hdc_ptr, 54, 108, 212, 20, C_VGA_YELLOW, 1);
     draw_str_5x7(g, hdc_ptr, 76, 115, "> HOST P1: START (ENTER)", C_VGA_BLACK);
-
     draw_str_5x7(g, hdc_ptr, 66, 148, "ESC: MAIN MENU", C_VGA_BLACK);
     draw_update_footer(g, hdc_ptr);
     draw_mouse_cursor(g, hdc_ptr);
@@ -2788,7 +2336,6 @@ static void render_beerace_lobby(const BGC_Game *g, void *hdc_ptr) {
 
 static void render_media_vault(BGC_Game *g, void *hdc_ptr) {
     char status_line[64];
-
     if (g->media_tab == MEDIA_TAB_PHOTO) {
         if (g->has_photo_buf && g->photo_buf) blit_frame_to_screen(g, hdc_ptr, g->photo_buf);
         else draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
@@ -2803,26 +2350,19 @@ static void render_media_vault(BGC_Game *g, void *hdc_ptr) {
             sprintf(status_line, "REPLAY EMPTY (.RPL)");
         }
     } else {
-        if (g->video_frame_count > 0 && g->video_frames[g->video_play_idx]) {
-            blit_frame_to_screen(g, hdc_ptr, g->video_frames[g->video_play_idx]);
-        } else {
-            draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
-        }
+        if (g->video_frame_count > 0 && g->video_frames[g->video_play_idx]) blit_frame_to_screen(g, hdc_ptr, g->video_frames[g->video_play_idx]);
+        else draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
         sprintf(status_line, "VIDEO %d/%d", (g->video_frame_count > 0) ? (g->video_play_idx + 1) : 0, g->video_frame_count);
     }
-
     draw_box(g, hdc_ptr, 8, 4, 304, 14, C_VGA_PANEL, 1);
     draw_box(g, hdc_ptr, 12, 6, 92, 10, (g->media_tab == MEDIA_TAB_PHOTO) ? C_VGA_YELLOW : C_VGA_PANEL, 1);
     draw_box(g, hdc_ptr, 114, 6, 92, 10, (g->media_tab == MEDIA_TAB_REPLAY) ? C_VGA_YELLOW : C_VGA_PANEL, 1);
     draw_box(g, hdc_ptr, 216, 6, 92, 10, (g->media_tab == MEDIA_TAB_VIDEO) ? C_VGA_YELLOW : C_VGA_PANEL, 1);
-
     draw_str_5x7(g, hdc_ptr, 36, 8, "PHOTO", C_VGA_BLACK);
     draw_str_5x7(g, hdc_ptr, 134, 8, "REPLAY", C_VGA_BLACK);
     draw_str_5x7(g, hdc_ptr, 240, 8, "VIDEO", C_VGA_BLACK);
-
     draw_box(g, hdc_ptr, 12, 20, 296, 12, C_VGA_WING, 1);
     draw_str_5x7(g, hdc_ptr, 18, 23, status_line, C_VGA_BLACK);
-
     draw_box(g, hdc_ptr, 12, 166, 296, 15, C_VGA_YELLOW, 1);
     draw_str_5x7(g, hdc_ptr, 18, 170, "< >:MODE  SPACE:PLAY  S:SAVE  ESC", C_VGA_BLACK);
     draw_capture_banners(g, hdc_ptr);
@@ -2835,21 +2375,14 @@ static void render_wifi_score(BGC_Game *g, void *hdc_ptr) {
     draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
     draw_box(g, hdc_ptr, 34, 28, 252, 140, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, 92, 36, "WIFI / IP SCORE", C_VGA_BLACK);
-
     sprintf(l1, "PEER IP : %s", g->peer_ip);
     sprintf(l2, "MY BEST : %d", g->best_score);
-    if (g->wifi_status == 1) {
-        sprintf(l3, "PEER BEST: %d", g->peer_best_score);
-    } else if (g->wifi_status == -1) {
-        sprintf(l3, "STATUS  : NO PEER");
-    } else {
-        sprintf(l3, "ENTER: COMPARE NOW");
-    }
-
+    if (g->wifi_status == 1) sprintf(l3, "PEER BEST: %d", g->peer_best_score);
+    else if (g->wifi_status == -1) sprintf(l3, "STATUS  : NO PEER");
+    else sprintf(l3, "ENTER: COMPARE NOW");
     draw_str_5x7(g, hdc_ptr, 48, 56, l1, C_VGA_BLACK);
     draw_str_5x7(g, hdc_ptr, 48, 72, l2, C_VGA_RED);
     draw_str_5x7(g, hdc_ptr, 48, 88, l3, C_VGA_BLACK);
-
     draw_box(g, hdc_ptr, 68, 124, 184, 15, C_VGA_YELLOW, 1);
     draw_str_5x7(g, hdc_ptr, 76, 128, "> ENTER:SYNC  ESC:BACK", C_VGA_BLACK);
     draw_update_footer(g, hdc_ptr);
@@ -2860,14 +2393,12 @@ static void render_controls(BGC_Game *g, void *hdc_ptr) {
     draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
     draw_box(g, hdc_ptr, 20, 16, 280, 164, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, 118, 24, "CONTROLS", C_VGA_BLACK);
-
-    draw_str_5x7(g, hdc_ptr, 28, 42, "HOST P1 : ALL MENUS + START", C_VGA_GRASS);
-    draw_str_5x7(g, hdc_ptr, 28, 56, "P1 MOVE : UP/DOWN / W-S / PAD1", C_VGA_BLACK);
-    draw_str_5x7(g, hdc_ptr, 28, 70, "MOUSE   : Y FOLLOW + R PAUSE", C_VGA_RED);
-    draw_str_5x7(g, hdc_ptr, 28, 84, "SPEED   : DIRECT +5.5PCT BOOST", C_VGA_BLACK);
-    draw_str_5x7(g, hdc_ptr, 28, 98, "COIN:+10 BAR:+30 BUG:-35", C_VGA_BLACK);
+    draw_str_5x7(g, hdc_ptr, 28, 42, "MOVE Y : UP/DOWN / W-S / PAD1", C_VGA_BLACK);
+    draw_str_5x7(g, hdc_ptr, 28, 56, "BACK/FWD: A-D / LEFT-RIGHT / PAD", C_VGA_GRASS);
+    draw_str_5x7(g, hdc_ptr, 28, 70, "MOUSE  : Y FOLLOW / R-CLICK BACK", C_VGA_RED);
+    draw_str_5x7(g, hdc_ptr, 28, 84, "COIN:+10 BAR:+30 BUG:-25", C_VGA_BLACK);
+    draw_str_5x7(g, hdc_ptr, 28, 98, "STARTUP: STARTUP.VDO LOOP", C_VGA_BLACK);
     draw_str_5x7(g, hdc_ptr, 28, 112, "OPTS SAVED: BGCOPT.DAT  BMP:F12", C_VGA_BLACK);
-
     draw_box(g, hdc_ptr, 84, 150, 152, 15, C_VGA_YELLOW, 1);
     draw_str_5x7(g, hdc_ptr, 92, 154, "> CLICK OR ESC BACK", C_VGA_BLACK);
     draw_update_footer(g, hdc_ptr);
@@ -2879,30 +2410,20 @@ static void render_settings(BGC_Game *g, void *hdc_ptr) {
     const char *src_name = "AUTO";
     const char *rows[SETTINGS_COUNT];
     int i;
-
     if (g->ctrl_source == CTRL_SRC_MOUSE) src_name = "MOUSE";
     else if (g->ctrl_source == CTRL_SRC_KEYBOARD) src_name = "KEYBRD";
     else if (g->ctrl_source == CTRL_SRC_GAMEPAD) src_name = "PAD";
-
     sprintf(l_pau, "PAUSE UI  : %s", (g->pause_style == PAUSE_STYLE_COMPACT) ? "COMPACT" : "FULL");
     sprintf(l_spd, "CTRL SPEED: %s", (g->ctrl_speed_mode == CTRL_SPEED_FAST) ? "FAST" : "NORMAL");
     sprintf(l_flw, "MSE FOLLOW: %s", g->mouse.follow_mode ? "ON" : "OFF");
     sprintf(l_src, "CTRL SRC  : %s", src_name);
     sprintf(l_mp2, "MSE AS PAD2: %s", g->mouse.act_as_pad2 ? "ON" : "OFF");
     sprintf(l_snd, "SOUND     : %s", g->sound_enabled ? "ON" : "OFF");
-
-    rows[0] = l_pau;
-    rows[1] = l_spd;
-    rows[2] = l_flw;
-    rows[3] = l_src;
-    rows[4] = l_mp2;
-    rows[5] = l_snd;
-    rows[6] = "BACK (SAVED TO BGCOPT.DAT)";
-
+    rows[0] = l_pau; rows[1] = l_spd; rows[2] = l_flw; rows[3] = l_src;
+    rows[4] = l_mp2; rows[5] = l_snd; rows[6] = "BACK (SAVED TO BGCOPT.DAT)";
     draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
     draw_box(g, hdc_ptr, 32, 20, 256, 160, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, 118, 26, "SETTINGS", C_VGA_BLACK);
-
     for (i = 0; i < SETTINGS_COUNT; i++) {
         int y = 38 + i * 19;
         if (g->settings_idx == i) {
@@ -2921,19 +2442,15 @@ static void render_pause(BGC_Game *g, void *hdc_ptr) {
     int by = (g->pause_style == PAUSE_STYLE_COMPACT) ? 54 : 42;
     int bw = (g->pause_style == PAUSE_STYLE_COMPACT) ? 164 : 204;
     int bh = (g->pause_style == PAUSE_STYLE_COMPACT) ? 92 : 114;
-    int sy = by + 26;
-    int i;
-
+    int sy = by + 26, i;
     draw_box(g, hdc_ptr, bx, by, bw, bh, C_VGA_PANEL, 1);
     draw_str_5x7(g, hdc_ptr, bx + 14, by + 8, "PAUSE MENU", C_VGA_BLACK);
-
     if (g->pause_style == PAUSE_STYLE_FULL) {
         char info[48];
         sprintf(info, "BEST:%d LAST:%d", g->best_score, g->last_score);
         draw_str_5x7(g, hdc_ptr, bx + 14, by + 17, info, C_VGA_RED);
         sy = by + 30;
     }
-
     for (i = 0; i < 3; i++) {
         int y = sy + i * 18;
         if (g->pause_idx == i) {
@@ -2946,44 +2463,26 @@ static void render_pause(BGC_Game *g, void *hdc_ptr) {
 
 static void render_racer_pane(BGC_Game *g, void *hdc_ptr, const Racer *r, int vx, int vw, const char *tag) {
     char hud[48];
-    int bar_w = (r->health * (vw - 10)) / 100;
-    int i;
+    int bar_w = (r->health * (vw - 10)) / 100, i;
     if (bar_w > vw - 10) bar_w = vw - 10;
     if (bar_w < 0) bar_w = 0;
-
     draw_viewport_env(g, hdc_ptr, vx, 0, vw, SCR_H);
-    for (i = 0; i < MAX_GOLDS; i++) {
-        draw_mini_gold_race(g, hdc_ptr, vx + r->gold_x[i], r->gold_y[i]);
-    }
-    if (r->gold_bar_active) {
-        draw_mini_gold_bar_race(g, hdc_ptr, vx + r->gold_bar_x, r->gold_bar_y);
-    }
-    for (i = 0; i < MAX_BUGS; i++) {
-        draw_mini_bug_race(g, hdc_ptr, vx + r->bug_x[i], r->bug_y[i], g->tick);
-    }
+    for (i = 0; i < MAX_GOLDS; i++) draw_mini_gold_race(g, hdc_ptr, vx + r->gold_x[i], r->gold_y[i]);
+    if (r->gold_bar_active) draw_mini_gold_bar_race(g, hdc_ptr, vx + r->gold_bar_x, r->gold_bar_y);
+    for (i = 0; i < MAX_BUGS; i++) draw_mini_bug_race(g, hdc_ptr, vx + r->bug_x[i], r->bug_y[i], g->tick);
     draw_mini_bee_race(g, hdc_ptr, vx + r->x, r->y, g->tick);
-
     draw_box(g, hdc_ptr, vx + 4, 4, vw - 8, 6, C_VGA_WING, 1);
-    if (bar_w > 0) {
-        draw_box(g, hdc_ptr, vx + 5, 5, bar_w, 4, (r->health > 30) ? C_VGA_GRASS : C_VGA_RED, 0);
-    }
-
+    if (bar_w > 0) draw_box(g, hdc_ptr, vx + 5, 5, bar_w, 4, (r->health > 30) ? C_VGA_GRASS : C_VGA_RED, 0);
     sprintf(hud, "%s HP:%d S:%d", tag, r->health, r->score);
     draw_str_5x7(g, hdc_ptr, vx + 5, 12, hud, C_VGA_BLACK);
 }
 
 static void render_beerace_split(BGC_Game *g, void *hdc_ptr) {
     int half_w = SCR_W / 2;
-
-    if (!g->race_started) {
-        render_beerace_lobby(g, hdc_ptr);
-        return;
-    }
-
+    if (!g->race_started) { render_beerace_lobby(g, hdc_ptr); return; }
     render_racer_pane(g, hdc_ptr, &g->p1, 0, half_w, "P1");
     render_racer_pane(g, hdc_ptr, &g->p2, half_w, SCR_W - half_w, "P2");
     draw_box(g, hdc_ptr, half_w - 1, 0, 2, SCR_H, C_VGA_BLACK, 0);
-
     if (g->race_over) {
         char win_txt[32];
         sprintf(win_txt, "P%d WINS", g->race_winner);
@@ -2997,31 +2496,13 @@ static void render_beerace_split(BGC_Game *g, void *hdc_ptr) {
 static void render_scene(BGC_Game *g, void *hdc_ptr) {
     char hud[64];
     int i;
-
-    if (g->screen == SCREEN_MAIN_MENU) {
-        render_main_menu(g, hdc_ptr);
-        return;
-    }
-    if (g->screen == SCREEN_MEDIA_VAULT) {
-        render_media_vault(g, hdc_ptr);
-        return;
-    }
-    if (g->screen == SCREEN_WIFI_SCORE) {
-        render_wifi_score(g, hdc_ptr);
-        return;
-    }
-    if (g->screen == SCREEN_CONTROLS) {
-        render_controls(g, hdc_ptr);
-        return;
-    }
-    if (g->screen == SCREEN_TARGETS_INFO) {
-        render_targets_info(g, hdc_ptr);
-        return;
-    }
-    if (g->screen == SCREEN_SETTINGS) {
-        render_settings(g, hdc_ptr);
-        return;
-    }
+    if (g->screen == SCREEN_STARTUP) { render_startup_video(g, hdc_ptr); return; }
+    if (g->screen == SCREEN_MAIN_MENU) { render_main_menu(g, hdc_ptr); return; }
+    if (g->screen == SCREEN_MEDIA_VAULT) { render_media_vault(g, hdc_ptr); return; }
+    if (g->screen == SCREEN_WIFI_SCORE) { render_wifi_score(g, hdc_ptr); return; }
+    if (g->screen == SCREEN_CONTROLS) { render_controls(g, hdc_ptr); return; }
+    if (g->screen == SCREEN_TARGETS_INFO) { render_targets_info(g, hdc_ptr); return; }
+    if (g->screen == SCREEN_SETTINGS) { render_settings(g, hdc_ptr); return; }
     if (g->screen == SCREEN_BEERACE) {
         render_beerace_split(g, hdc_ptr);
         if (g->screen == SCREEN_PAUSED) render_pause(g, hdc_ptr);
@@ -3032,33 +2513,21 @@ static void render_scene(BGC_Game *g, void *hdc_ptr) {
     }
 
     draw_viewport_env(g, hdc_ptr, 0, 0, SCR_W, SCR_H);
-    for (i = 0; i < MAX_GOLDS; i++) {
-        draw_gold_coin(g, hdc_ptr, g->gold_x[i], g->gold_y[i]);
-    }
-    if (g->gold_bar_active) {
-        draw_gold_bar(g, hdc_ptr, g->gold_bar_x, g->gold_bar_y);
-    }
-    for (i = 0; i < MAX_BUGS; i++) {
-        draw_black_bug(g, hdc_ptr, g->bug_x[i], g->bug_y[i], g->tick);
-    }
+    for (i = 0; i < MAX_GOLDS; i++) draw_gold_coin(g, hdc_ptr, g->gold_x[i], g->gold_y[i]);
+    if (g->gold_bar_active) draw_gold_bar(g, hdc_ptr, g->gold_bar_x, g->gold_bar_y);
+    for (i = 0; i < MAX_BUGS; i++) draw_black_bug(g, hdc_ptr, g->bug_x[i], g->bug_y[i], g->tick);
     draw_cartoon_bee(g, hdc_ptr, g->bee_x, g->bee_y, g->tick);
 
     draw_box(g, hdc_ptr, 6, 5, 102, 8, C_VGA_WING, 1);
-    if (g->health > 0) {
-        draw_box(g, hdc_ptr, 7, 6, g->health, 6, (g->health > 30) ? C_VGA_GRASS : C_VGA_RED, 0);
-    }
+    if (g->health > 0) draw_box(g, hdc_ptr, 7, 6, g->health, 6, (g->health > 30) ? C_VGA_GRASS : C_VGA_RED, 0);
 
     sprintf(hud, "S:%d B:%d V" BGC_VERSION_STR, g->score, g->best_score);
     draw_str_5x7(g, hdc_ptr, 114, 6, hud, C_VGA_BLACK);
-
     draw_capture_banners(g, hdc_ptr);
     draw_update_footer(g, hdc_ptr);
 
-    if (g->screen == SCREEN_PAUSED) {
-        render_pause(g, hdc_ptr);
-    } else if (g->game_over) {
-        render_gameover_at_pause_pos(g, hdc_ptr, "GAME OVER");
-    }
+    if (g->screen == SCREEN_PAUSED) render_pause(g, hdc_ptr);
+    else if (g->game_over) render_gameover_at_pause_pos(g, hdc_ptr, "GAME OVER");
 
     draw_mouse_cursor(g, hdc_ptr);
     capture_video_frame(g);
@@ -3066,28 +2535,31 @@ static void render_scene(BGC_Game *g, void *hdc_ptr) {
 
 #if !BGC_DOS_TARGET && !BGC_DREAMCAST_TARGET && !BGC_WINCE_TARGET && !BGC_XBOX_TARGET && (BGC_WIN_ARCH != 16) && (!defined(_WIN32_WINNT) || _WIN32_WINNT >= 0x0400)
 static void poll_held_keyboard_win(BGC_Game *g) {
-    int p1_dy = 0;
-    int p2_dy = 0;
+    int p1_dx = 0, p1_dy = 0, p2_dy = 0;
 
-    if (GetAsyncKeyState(VK_UP)   & 0x8000) p1_dy -= 1;
-    if (GetAsyncKeyState(VK_DOWN) & 0x8000) p1_dy += 1;
+    if (g->screen == SCREEN_STARTUP) {
+        if ((GetAsyncKeyState(VK_RETURN) & 0x8000) || (GetAsyncKeyState(VK_SPACE) & 0x8000) || (GetAsyncKeyState(VK_ESCAPE) & 0x8000)) {
+            skip_startup_to_menu(g);
+        }
+        return;
+    }
+
+    if (GetAsyncKeyState(VK_UP)    & 0x8000) p1_dy -= 1;
+    if (GetAsyncKeyState(VK_DOWN)  & 0x8000) p1_dy += 1;
+    if (GetAsyncKeyState(VK_LEFT)  & 0x8000) p1_dx -= 1;
+    if (GetAsyncKeyState(VK_RIGHT) & 0x8000) p1_dx += 1;
 
     if (g->screen == SCREEN_PLAYING && !g->game_over) {
         if (GetAsyncKeyState('W') & 0x8000) p1_dy -= 1;
         if (GetAsyncKeyState('S') & 0x8000) p1_dy += 1;
-        if (p1_dy != 0) {
-            apply_smooth_move_single(g, 0, p1_dy, 0);
-        }
+        if (GetAsyncKeyState('A') & 0x8000) p1_dx -= 1;
+        if (GetAsyncKeyState('D') & 0x8000) p1_dx += 1;
+        if (p1_dx != 0 || p1_dy != 0) apply_smooth_move_single(g, p1_dx, p1_dy, 0);
     } else if (g->screen == SCREEN_BEERACE && g->race_started && !g->race_over) {
-        if (p1_dy != 0) {
-            apply_smooth_move_racer(g, &g->p1, 0, p1_dy, 0);
-        }
+        if (p1_dx != 0 || p1_dy != 0) apply_smooth_move_racer(g, &g->p1, p1_dx, p1_dy, 0);
         if (GetAsyncKeyState('I') & 0x8000 || GetAsyncKeyState('T') & 0x8000) p2_dy -= 1;
         if (GetAsyncKeyState('K') & 0x8000 || GetAsyncKeyState('G') & 0x8000) p2_dy += 1;
-        if (p2_dy != 0) {
-            g->p2_ready = 1;
-            apply_smooth_move_racer(g, &g->p2, 0, p2_dy, 0);
-        }
+        if (p2_dy != 0) { g->p2_ready = 1; apply_smooth_move_racer(g, &g->p2, 0, p2_dy, 0); }
     }
 }
 #endif
@@ -3099,26 +2571,24 @@ static void poll_dual_pads_and_apply(BGC_Game *g, int *running) {
     poll_single_pad(&g->pad1, 0);
     poll_single_pad(&g->pad2, 1);
 
-    if (!in_active_gameplay) {
-        g->pad2.dx = 0;
-        g->pad2.dy = 0;
-        g->pad2.btn_confirm = 0;
-        g->pad2.btn_back = 0;
-        g->pad2.btn_pause = 0;
-        g->pad2.btn_retry = 0;
-    }
-
-    if (in_active_gameplay && g->ctrl_source == CTRL_SRC_KEYBOARD) {
+    if (g->screen == SCREEN_STARTUP) {
+        if (g->pad1.btn_confirm || g->pad1.btn_back || g->pad1.btn_pause) skip_startup_to_menu(g);
         return;
     }
+
+    if (!in_active_gameplay) {
+        g->pad2.dx = 0; g->pad2.dy = 0;
+        g->pad2.btn_confirm = 0; g->pad2.btn_back = 0; g->pad2.btn_pause = 0; g->pad2.btn_retry = 0;
+    }
+
+    if (in_active_gameplay && g->ctrl_source == CTRL_SRC_KEYBOARD) return;
 
     if (in_active_gameplay && g->screen == SCREEN_BEERACE &&
         !g->pad2.connected && g->mouse.act_as_pad2 && g->mouse.available && mouse_allowed_in_mode(g)) {
         int mdy = 0;
         if (g->mouse.y < SCR_H / 2 - 12) mdy = -1;
         else if (g->mouse.y > SCR_H / 2 + 12) mdy = 1;
-        g->pad2.dx = 0;
-        g->pad2.dy = mdy;
+        g->pad2.dx = 0; g->pad2.dy = mdy;
     }
 
     if (g->screen == SCREEN_MAIN_MENU) {
@@ -3129,10 +2599,7 @@ static void poll_dual_pads_and_apply(BGC_Game *g, int *running) {
         }
         if (g->pad1.btn_confirm) activate_main_item(g, running);
     } else if (g->screen == SCREEN_MEDIA_VAULT) {
-        if (g->pad1.dx != 0 && g->pad1.nav_cooldown == 0) {
-            switch_media_tab(g, g->pad1.dx);
-            g->pad1.nav_cooldown = 7;
-        }
+        if (g->pad1.dx != 0 && g->pad1.nav_cooldown == 0) { switch_media_tab(g, g->pad1.dx); g->pad1.nav_cooldown = 7; }
         if (g->pad1.btn_confirm) toggle_current_media_play(g);
         if (g->pad1.btn_retry) save_current_media_to_device(g);
         if (g->pad1.btn_back) g->screen = SCREEN_MAIN_MENU;
@@ -3145,34 +2612,18 @@ static void poll_dual_pads_and_apply(BGC_Game *g, int *running) {
             }
             if (g->pad1.btn_confirm) activate_gameover_item(g, 0);
             if (g->pad1.btn_retry) start_single_game(g);
-            if (g->pad1.btn_back) {
-                g->menu_idx = 0;
-                g->game_over = 0;
-                g->screen = SCREEN_MAIN_MENU;
-            }
+            if (g->pad1.btn_back) { g->menu_idx = 0; g->game_over = 0; g->screen = SCREEN_MAIN_MENU; }
             return;
         }
-        if (!g->mouse.follow_mode && g->pad1.dy != 0) {
-            apply_smooth_move_single(g, 0, g->pad1.dy, 0);
+        if (!g->mouse.follow_mode && (g->pad1.dx != 0 || g->pad1.dy != 0)) {
+            apply_smooth_move_single(g, g->pad1.dx, g->pad1.dy, 0);
         }
-        if (g->pad1.btn_pause || g->pad1.btn_back) {
-            g->prev_screen = SCREEN_PLAYING;
-            g->pause_idx = 0;
-            g->screen = SCREEN_PAUSED;
-        }
+        if (g->pad1.btn_pause || g->pad1.btn_back) { g->prev_screen = SCREEN_PLAYING; g->pause_idx = 0; g->screen = SCREEN_PAUSED; }
     } else if (g->screen == SCREEN_BEERACE) {
         if (!g->race_started) {
-            if (g->pad2.connected) {
-                g->p2_ready = 1;
-                g->p2_is_pad = 1;
-            }
-            if (g->pad1.btn_confirm) {
-                launch_beerace_match(g);
-            }
-            if (g->pad1.btn_back) {
-                g->menu_idx = 0;
-                g->screen = SCREEN_MAIN_MENU;
-            }
+            if (g->pad2.connected) { g->p2_ready = 1; g->p2_is_pad = 1; }
+            if (g->pad1.btn_confirm) launch_beerace_match(g);
+            if (g->pad1.btn_back) { g->menu_idx = 0; g->screen = SCREEN_MAIN_MENU; }
             return;
         }
         if (g->race_over) {
@@ -3183,26 +2634,15 @@ static void poll_dual_pads_and_apply(BGC_Game *g, int *running) {
             }
             if (g->pad1.btn_confirm) activate_gameover_item(g, 1);
             if (g->pad1.btn_retry) launch_beerace_match(g);
-            if (g->pad1.btn_back) {
-                g->menu_idx = 0;
-                g->race_over = 0;
-                g->race_started = 0;
-                g->screen = SCREEN_MAIN_MENU;
-            }
+            if (g->pad1.btn_back) { g->menu_idx = 0; g->race_over = 0; g->race_started = 0; g->screen = SCREEN_MAIN_MENU; }
             return;
         }
-        if (g->pad1.dy != 0) {
-            apply_smooth_move_racer(g, &g->p1, 0, g->pad1.dy, 0);
-        }
-        if (!g->mouse.follow_mode && g->pad2.dy != 0) {
+        if (g->pad1.dx != 0 || g->pad1.dy != 0) apply_smooth_move_racer(g, &g->p1, g->pad1.dx, g->pad1.dy, 0);
+        if (!g->mouse.follow_mode && (g->pad2.dx != 0 || g->pad2.dy != 0)) {
             g->p2_ready = 1;
-            apply_smooth_move_racer(g, &g->p2, 0, g->pad2.dy, 0);
+            apply_smooth_move_racer(g, &g->p2, g->pad2.dx, g->pad2.dy, 0);
         }
-        if (g->pad1.btn_pause) {
-            g->prev_screen = SCREEN_BEERACE;
-            g->pause_idx = 0;
-            g->screen = SCREEN_PAUSED;
-        }
+        if (g->pad1.btn_pause) { g->prev_screen = SCREEN_BEERACE; g->pause_idx = 0; g->screen = SCREEN_PAUSED; }
     } else if (g->screen == SCREEN_PAUSED) {
         if (g->pad1.dy != 0 && g->pad1.nav_cooldown == 0) {
             if (g->pad1.dy < 0) g->pause_idx = (g->pause_idx + 2) % 3;
@@ -3210,63 +2650,38 @@ static void poll_dual_pads_and_apply(BGC_Game *g, int *running) {
             g->pad1.nav_cooldown = 7;
         }
         if (g->pad1.btn_confirm) activate_pause_item(g);
-        if (g->pad1.btn_pause || g->pad1.btn_back) {
-            g->screen = g->prev_screen;
-        }
+        if (g->pad1.btn_pause || g->pad1.btn_back) g->screen = g->prev_screen;
     } else if (g->screen == SCREEN_SETTINGS) {
         if (g->pad1.dy != 0 && g->pad1.nav_cooldown == 0) {
             if (g->pad1.dy < 0) g->settings_idx = (g->settings_idx + SETTINGS_COUNT - 1) % SETTINGS_COUNT;
             else if (g->pad1.dy > 0) g->settings_idx = (g->settings_idx + 1) % SETTINGS_COUNT;
             g->pad1.nav_cooldown = 7;
         }
-        if (g->pad1.btn_confirm || (g->pad1.dx != 0 && g->pad1.nav_cooldown == 0)) {
-            toggle_setting_item(g);
-            g->pad1.nav_cooldown = 7;
-        }
+        if (g->pad1.btn_confirm || (g->pad1.dx != 0 && g->pad1.nav_cooldown == 0)) { toggle_setting_item(g); g->pad1.nav_cooldown = 7; }
         if (g->pad1.btn_back) g->screen = g->prev_screen;
     } else if (g->screen == SCREEN_CONTROLS || g->screen == SCREEN_TARGETS_INFO) {
-        if (g->pad1.btn_confirm || g->pad1.btn_back || g->pad1.btn_pause) {
-            g->screen = g->prev_screen;
-        }
+        if (g->pad1.btn_confirm || g->pad1.btn_back || g->pad1.btn_pause) g->screen = g->prev_screen;
     } else if (g->screen == SCREEN_WIFI_SCORE) {
         if (g->pad1.btn_confirm) compare_score_over_wifi_ip(g);
         if (g->pad1.btn_back) g->screen = SCREEN_MAIN_MENU;
     }
 }
 
-/* ============================================================================
- * 10. DOS / XBOX / DREAMCAST / WINCE / WIN1.0..WIN3.1X / WIN32+ ENTRYPOINTS
- * ============================================================================ */
 #if BGC_DOS_TARGET
-
 static void dos_set_video(unsigned char mode) {
 #if BGC_DJGPP_TARGET
-    __dpmi_regs r;
-    memset(&r, 0, sizeof(r));
-    r.h.ah = 0x00;
-    r.h.al = mode;
-    __dpmi_int(0x10, &r);
+    __dpmi_regs r; memset(&r, 0, sizeof(r)); r.h.ah = 0x00; r.h.al = mode; __dpmi_int(0x10, &r);
 #elif defined(__386__)
-    union REGS r;
-    memset(&r, 0, sizeof(r));
-    r.h.ah = 0x00;
-    r.h.al = mode;
-    int386(0x10, &r, &r);
+    union REGS r; memset(&r, 0, sizeof(r)); r.h.ah = 0x00; r.h.al = mode; int386(0x10, &r, &r);
 #else
-    union REGS r;
-    memset(&r, 0, sizeof(r));
-    r.h.ah = 0x00;
-    r.h.al = mode;
-    int86(0x10, &r, &r);
+    union REGS r; memset(&r, 0, sizeof(r)); r.h.ah = 0x00; r.h.al = mode; int86(0x10, &r, &r);
 #endif
 }
 
 int main(int argc, char **argv) {
     BGC_Game game;
-    int running = 1;
-    int i;
-    (void)argc;
-    (void)argv;
+    int running = 1, i;
+    (void)argc; (void)argv;
 
     srand((unsigned int)time(NULL));
     memset(&game, 0, sizeof(game));
@@ -3279,12 +2694,12 @@ int main(int argc, char **argv) {
     game.pause_style = PAUSE_STYLE_FULL;
     game.ctrl_speed_mode = CTRL_SPEED_NORMAL;
     game.ctrl_source = CTRL_SRC_AUTO;
-    game.screen = SCREEN_MAIN_MENU;
     read_obfuscated_vault(&game);
     read_obfuscated_options(&game);
     for (i = 0; i < MAX_GOLDS; i++) spawn_single_gold_slot(&game, i);
     for (i = 0; i < MAX_BUGS;  i++) spawn_single_bug_slot(&game, i);
     spawn_single_gold_bar(&game);
+    init_startup_video(&game);
 
 #if BGC_DJGPP_TARGET
     bgc_dos_init_vram();
@@ -3294,11 +2709,14 @@ int main(int argc, char **argv) {
     while (running) {
         while (kbhit()) {
             int ch = getch();
+            if (game.screen == SCREEN_STARTUP) {
+                skip_startup_to_menu(&game);
+                continue;
+            }
             if (ch == 0 || ch == 224) {
                 int ext = getch();
-                if (ext == 134) {
-                    save_screenshot_bmp(&game);
-                } else if (game.screen == SCREEN_MEDIA_VAULT) {
+                if (ext == 134) save_screenshot_bmp(&game);
+                else if (game.screen == SCREEN_MEDIA_VAULT) {
                     if (ext == 75) switch_media_tab(&game, -1);
                     if (ext == 77) switch_media_tab(&game,  1);
                 } else if (game.screen == SCREEN_MAIN_MENU) {
@@ -3319,6 +2737,8 @@ int main(int argc, char **argv) {
                     } else {
                         if (ext == 72) apply_smooth_move_single(&game, 0, -1, 1);
                         if (ext == 80) apply_smooth_move_single(&game, 0,  1, 1);
+                        if (ext == 75) apply_smooth_move_single(&game, -1, 0, 1);
+                        if (ext == 77) apply_smooth_move_single(&game,  1, 0, 1);
                     }
                 } else if (game.screen == SCREEN_BEERACE) {
                     if (game.race_started && game.race_over) {
@@ -3328,14 +2748,14 @@ int main(int argc, char **argv) {
                     } else if (game.race_started) {
                         if (ext == 72) apply_smooth_move_racer(&game, &game.p1, 0, -1, 1);
                         if (ext == 80) apply_smooth_move_racer(&game, &game.p1, 0,  1, 1);
+                        if (ext == 75) apply_smooth_move_racer(&game, &game.p1, -1, 0, 1);
+                        if (ext == 77) apply_smooth_move_racer(&game, &game.p1,  1, 0, 1);
                     }
                 }
             } else {
-                if (ch == 'v' || ch == 'V') {
-                    toggle_video_recording(&game);
-                } else if (ch == 'b' || ch == 'B') {
-                    save_screenshot_bmp(&game);
-                } else if (game.screen == SCREEN_MEDIA_VAULT) {
+                if (ch == 'v' || ch == 'V') toggle_video_recording(&game);
+                else if (ch == 'b' || ch == 'B') save_screenshot_bmp(&game);
+                else if (game.screen == SCREEN_MEDIA_VAULT) {
                     if (ch == ' ') toggle_current_media_play(&game);
                     else if (ch == 's' || ch == 'S' || ch == 13) save_current_media_to_device(&game);
                     else if (ch == 'c' || ch == 'C') save_screenshot_bmp(&game);
@@ -3351,20 +2771,14 @@ int main(int argc, char **argv) {
                     } else {
                         if (ch == 'w' || ch == 'W') apply_smooth_move_single(&game, 0, -1, 1);
                         if (ch == 's' || ch == 'S') apply_smooth_move_single(&game, 0,  1, 1);
-                        if (ch == 'p' || ch == 'P' || ch == 27) {
-                            game.prev_screen = SCREEN_PLAYING;
-                            game.pause_idx = 0;
-                            game.screen = SCREEN_PAUSED;
-                        }
+                        if (ch == 'a' || ch == 'A') apply_smooth_move_single(&game, -1, 0, 1);
+                        if (ch == 'd' || ch == 'D') apply_smooth_move_single(&game,  1, 0, 1);
+                        if (ch == 'p' || ch == 'P' || ch == 27) { game.prev_screen = SCREEN_PLAYING; game.pause_idx = 0; game.screen = SCREEN_PAUSED; }
                     }
                 } else if (game.screen == SCREEN_BEERACE) {
                     if (!game.race_started) {
-                        if (ch == 13) {
-                            launch_beerace_match(&game);
-                        } else if (ch == 27) {
-                            game.menu_idx = 0;
-                            game.screen = SCREEN_MAIN_MENU;
-                        }
+                        if (ch == 13) launch_beerace_match(&game);
+                        else if (ch == 27) { game.menu_idx = 0; game.screen = SCREEN_MAIN_MENU; }
                     } else if (game.race_over) {
                         if (ch == 13 || ch == ' ') activate_gameover_item(&game, 1);
                         else if (ch == 'r' || ch == 'R') launch_beerace_match(&game);
@@ -3372,11 +2786,7 @@ int main(int argc, char **argv) {
                     } else {
                         if (ch == 'i' || ch == 'I') { game.p2_ready = 1; apply_smooth_move_racer(&game, &game.p2, 0, -1, 1); }
                         if (ch == 'k' || ch == 'K') { game.p2_ready = 1; apply_smooth_move_racer(&game, &game.p2, 0,  1, 1); }
-                        if (ch == 'p' || ch == 'P' || ch == 27) {
-                            game.prev_screen = SCREEN_BEERACE;
-                            game.pause_idx = 0;
-                            game.screen = SCREEN_PAUSED;
-                        }
+                        if (ch == 'p' || ch == 'P' || ch == 27) { game.prev_screen = SCREEN_BEERACE; game.pause_idx = 0; game.screen = SCREEN_PAUSED; }
                     }
                 } else if (game.screen == SCREEN_PAUSED) {
                     if (ch == 13) activate_pause_item(&game);
@@ -3400,7 +2810,7 @@ int main(int argc, char **argv) {
 #if BGC_DJGPP_TARGET
         bgc_dos_flush_vga();
 #endif
-        delay(12);
+        delay(28);
     }
 
     write_obfuscated_options(&game);
@@ -3418,10 +2828,8 @@ int main(int argc, char **argv) {
 
 int main(int argc, char **argv) {
     BGC_Game game;
-    int running = 1;
-    int i, frame_limit = 600;
-    (void)argc;
-    (void)argv;
+    int running = 1, i, frame_limit = 600;
+    (void)argc; (void)argv;
 
     srand((unsigned int)time(NULL));
     memset(&game, 0, sizeof(game));
@@ -3433,12 +2841,12 @@ int main(int argc, char **argv) {
     game.pause_style = PAUSE_STYLE_FULL;
     game.ctrl_speed_mode = CTRL_SPEED_NORMAL;
     game.ctrl_source = CTRL_SRC_GAMEPAD;
-    game.screen = SCREEN_MAIN_MENU;
     read_obfuscated_vault(&game);
     read_obfuscated_options(&game);
     for (i = 0; i < MAX_GOLDS; i++) spawn_single_gold_slot(&game, i);
     for (i = 0; i < MAX_BUGS;  i++) spawn_single_bug_slot(&game, i);
     spawn_single_gold_bar(&game);
+    init_startup_video(&game);
 
     while (running && frame_limit-- > 0) {
         poll_dual_pads_and_apply(&game, &running);
@@ -3470,8 +2878,7 @@ static void init_vga_mode(BGC_Game *g, const char *cmd) {
 }
 
 static void blit_vga_buffer_to_gdi(HDC hdc, const RECT *rc) {
-    int cw = rc->right - rc->left;
-    int ch = rc->bottom - rc->top;
+    int cw = rc->right - rc->left, ch = rc->bottom - rc->top;
     if (cw <= 0 || ch <= 0) return;
 
 #if !BGC_WINCE_TARGET && (BGC_WIN_ARCH != 16)
@@ -3480,7 +2887,6 @@ static void blit_vga_buffer_to_gdi(HDC hdc, const RECT *rc) {
         unsigned int pixels[SCR_W * SCR_H];
         unsigned long i;
         for (i = 0; i < SCR_PIXELS; i++) pixels[i] = vga_to_bgr_u32(g_vga_buf[i]);
-
         memset(&bmi, 0, sizeof(bmi));
         bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
         bmi.bmiHeader.biWidth = SCR_W;
@@ -3494,11 +2900,9 @@ static void blit_vga_buffer_to_gdi(HDC hdc, const RECT *rc) {
     {
         int x, y;
         for (y = 0; y < SCR_H; y++) {
-            int y0 = (y * ch) / SCR_H;
-            int y1 = ((y + 1) * ch) / SCR_H;
+            int y0 = (y * ch) / SCR_H, y1 = ((y + 1) * ch) / SCR_H;
             for (x = 0; x < SCR_W; x++) {
-                int x0 = (x * cw) / SCR_W;
-                int x1 = ((x + 1) * cw) / SCR_W;
+                int x0 = (x * cw) / SCR_W, x1 = ((x + 1) * cw) / SCR_W;
                 unsigned char idx = g_vga_buf[(unsigned long)y * SCR_W + (unsigned long)x] & 0x0Fu;
                 HBRUSH br = CreateSolidBrush(vga_to_gdi_color(idx));
                 RECT cell;
@@ -3530,7 +2934,8 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 for (i = 0; i < MAX_GOLDS; i++) spawn_single_gold_slot(&g_win, i);
                 for (i = 0; i < MAX_BUGS;  i++) spawn_single_bug_slot(&g_win, i);
                 spawn_single_gold_bar(&g_win);
-                SetTimer(hwnd, 1, 15, NULL);
+                init_startup_video(&g_win);
+                SetTimer(hwnd, 1, 28, NULL);
             }
             return 0;
 
@@ -3568,10 +2973,7 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 #endif
             apply_mouse_to_game(&g_win, &running);
             poll_dual_pads_and_apply(&g_win, &running);
-            if (!running) {
-                PostMessage(hwnd, WM_CLOSE, 0, 0);
-                return 0;
-            }
+            if (!running) { PostMessage(hwnd, WM_CLOSE, 0, 0); return 0; }
             step_world(&g_win);
             memset(g_vga_buf, C_VGA_SKY, sizeof(g_vga_buf));
             render_scene(&g_win, NULL);
@@ -3579,11 +2981,14 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             return 0;
 
         case WM_KEYDOWN:
-            if (wParam == VK_F12 || wParam == 'B') {
-                save_screenshot_bmp(&g_win);
-            } else if (wParam == 'V') {
-                toggle_video_recording(&g_win);
-            } else if (g_win.screen == SCREEN_MEDIA_VAULT) {
+            if (g_win.screen == SCREEN_STARTUP) {
+                skip_startup_to_menu(&g_win);
+                InvalidateRect(hwnd, NULL, FALSE);
+                return 0;
+            }
+            if (wParam == VK_F12 || wParam == 'B') save_screenshot_bmp(&g_win);
+            else if (wParam == 'V') toggle_video_recording(&g_win);
+            else if (g_win.screen == SCREEN_MEDIA_VAULT) {
                 if (wParam == VK_LEFT)  switch_media_tab(&g_win, -1);
                 else if (wParam == VK_RIGHT) switch_media_tab(&g_win,  1);
                 else if (wParam == VK_SPACE) toggle_current_media_play(&g_win);
@@ -3599,57 +3004,34 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
                 if (g_win.game_over) {
                     if (wParam == VK_UP)   g_win.gameover_idx = (g_win.gameover_idx + 2) % 3;
                     if (wParam == VK_DOWN) g_win.gameover_idx = (g_win.gameover_idx + 1) % 3;
-                    if (wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_RETURN || wParam == VK_SPACE) {
-                        activate_gameover_item(&g_win, 0);
-                    }
+                    if (wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_RETURN || wParam == VK_SPACE) activate_gameover_item(&g_win, 0);
                     if (wParam == 'R') start_single_game(&g_win);
-                    if (wParam == 'M' || wParam == VK_ESCAPE) {
-                        g_win.menu_idx = 0;
-                        g_win.game_over = 0;
-                        g_win.screen = SCREEN_MAIN_MENU;
-                    }
+                    if (wParam == 'M' || wParam == VK_ESCAPE) { g_win.menu_idx = 0; g_win.game_over = 0; g_win.screen = SCREEN_MAIN_MENU; }
                 } else {
                     if (wParam == VK_UP   || wParam == 'W') apply_smooth_move_single(&g_win, 0, -1, 1);
                     if (wParam == VK_DOWN || wParam == 'S') apply_smooth_move_single(&g_win, 0,  1, 1);
-                    if (wParam == 'P' || wParam == VK_ESCAPE) {
-                        g_win.prev_screen = SCREEN_PLAYING;
-                        g_win.pause_idx = 0;
-                        g_win.screen = SCREEN_PAUSED;
-                    }
+                    if (wParam == VK_LEFT || wParam == 'A') apply_smooth_move_single(&g_win, -1, 0, 1);
+                    if (wParam == VK_RIGHT|| wParam == 'D') apply_smooth_move_single(&g_win,  1, 0, 1);
+                    if (wParam == 'P' || wParam == VK_ESCAPE) { g_win.prev_screen = SCREEN_PLAYING; g_win.pause_idx = 0; g_win.screen = SCREEN_PAUSED; }
                 }
             } else if (g_win.screen == SCREEN_BEERACE) {
                 if (!g_win.race_started) {
-                    if (wParam == VK_RETURN || wParam == VK_SPACE) {
-                        launch_beerace_match(&g_win);
-                    } else if (wParam == VK_ESCAPE) {
-                        g_win.menu_idx = 0;
-                        g_win.screen = SCREEN_MAIN_MENU;
-                    }
+                    if (wParam == VK_RETURN || wParam == VK_SPACE) launch_beerace_match(&g_win);
+                    else if (wParam == VK_ESCAPE) { g_win.menu_idx = 0; g_win.screen = SCREEN_MAIN_MENU; }
                 } else if (g_win.race_over) {
                     if (wParam == VK_UP)   g_win.gameover_idx = (g_win.gameover_idx + 2) % 3;
                     if (wParam == VK_DOWN) g_win.gameover_idx = (g_win.gameover_idx + 1) % 3;
-                    if (wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_RETURN || wParam == VK_SPACE) {
-                        activate_gameover_item(&g_win, 1);
-                    }
+                    if (wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_RETURN || wParam == VK_SPACE) activate_gameover_item(&g_win, 1);
                     if (wParam == 'R') launch_beerace_match(&g_win);
-                    if (wParam == 'M' || wParam == VK_ESCAPE) {
-                        g_win.menu_idx = 0;
-                        g_win.race_over = 0;
-                        g_win.race_started = 0;
-                        g_win.screen = SCREEN_MAIN_MENU;
-                    }
+                    if (wParam == 'M' || wParam == VK_ESCAPE) { g_win.menu_idx = 0; g_win.race_over = 0; g_win.race_started = 0; g_win.screen = SCREEN_MAIN_MENU; }
                 } else {
-                    if (wParam == VK_UP)   apply_smooth_move_racer(&g_win, &g_win.p1, 0, -1, 1);
-                    if (wParam == VK_DOWN) apply_smooth_move_racer(&g_win, &g_win.p1, 0,  1, 1);
-
+                    if (wParam == VK_UP)    apply_smooth_move_racer(&g_win, &g_win.p1,  0, -1, 1);
+                    if (wParam == VK_DOWN)  apply_smooth_move_racer(&g_win, &g_win.p1,  0,  1, 1);
+                    if (wParam == VK_LEFT)  apply_smooth_move_racer(&g_win, &g_win.p1, -1,  0, 1);
+                    if (wParam == VK_RIGHT) apply_smooth_move_racer(&g_win, &g_win.p1,  1,  0, 1);
                     if (wParam == 'I' || wParam == 'T') { g_win.p2_ready = 1; apply_smooth_move_racer(&g_win, &g_win.p2, 0, -1, 1); }
                     if (wParam == 'K' || wParam == 'G') { g_win.p2_ready = 1; apply_smooth_move_racer(&g_win, &g_win.p2, 0,  1, 1); }
-
-                    if (wParam == 'P' || wParam == VK_ESCAPE) {
-                        g_win.prev_screen = SCREEN_BEERACE;
-                        g_win.pause_idx = 0;
-                        g_win.screen = SCREEN_PAUSED;
-                    }
+                    if (wParam == 'P' || wParam == VK_ESCAPE) { g_win.prev_screen = SCREEN_BEERACE; g_win.pause_idx = 0; g_win.screen = SCREEN_PAUSED; }
                 }
             } else if (g_win.screen == SCREEN_PAUSED) {
                 if (wParam == VK_UP)   g_win.pause_idx = (g_win.pause_idx + 2) % 3;
@@ -3662,14 +3044,10 @@ LRESULT CALLBACK BGC_WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
             } else if (g_win.screen == SCREEN_SETTINGS) {
                 if (wParam == VK_UP)   g_win.settings_idx = (g_win.settings_idx + SETTINGS_COUNT - 1) % SETTINGS_COUNT;
                 if (wParam == VK_DOWN) g_win.settings_idx = (g_win.settings_idx + 1) % SETTINGS_COUNT;
-                if (wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_RETURN || wParam == VK_SPACE) {
-                    toggle_setting_item(&g_win);
-                }
+                if (wParam == VK_LEFT || wParam == VK_RIGHT || wParam == VK_RETURN || wParam == VK_SPACE) toggle_setting_item(&g_win);
                 if (wParam == VK_ESCAPE) g_win.screen = g_win.prev_screen;
             } else if (g_win.screen == SCREEN_CONTROLS || g_win.screen == SCREEN_TARGETS_INFO) {
-                if (wParam == VK_RETURN || wParam == VK_ESCAPE || wParam == VK_SPACE) {
-                    g_win.screen = g_win.prev_screen;
-                }
+                if (wParam == VK_RETURN || wParam == VK_ESCAPE || wParam == VK_SPACE) g_win.screen = g_win.prev_screen;
             } else if (g_win.screen == SCREEN_WIFI_SCORE) {
                 if (wParam == VK_RETURN) compare_score_over_wifi_ip(&g_win);
                 if (wParam == VK_ESCAPE) g_win.screen = g_win.prev_screen;
@@ -3708,7 +3086,6 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow)
     WNDCLASS wc;
     HWND hwnd;
     MSG msg;
-
     (void)hPrev;
 
     memset(&g_win, 0, sizeof(g_win));
@@ -3749,24 +3126,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow)
     if (!RegisterClass(&wc)) return 0;
 
 #if BGC_WINCE_TARGET
-    hwnd = CreateWindow(
-        TEXT("BGC_ClassicWinClass"),
-        TEXT(BGC_TITLE),
-        WS_VISIBLE | WS_POPUP,
-        0, 0,
-        GetSystemMetrics(SM_CXSCREEN),
-        GetSystemMetrics(SM_CYSCREEN),
-        NULL, NULL, hInst, NULL
-    );
+    hwnd = CreateWindow(TEXT("BGC_ClassicWinClass"), TEXT(BGC_TITLE), WS_VISIBLE | WS_POPUP,
+                        0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL, NULL, hInst, NULL);
 #else
-    hwnd = CreateWindow(
-        "BGC_ClassicWinClass",
-        BGC_TITLE,
-        WS_OVERLAPPEDWINDOW,
-        CW_USEDEFAULT, CW_USEDEFAULT,
-        640, 400,
-        NULL, NULL, hInst, NULL
-    );
+    hwnd = CreateWindow("BGC_ClassicWinClass", BGC_TITLE, WS_OVERLAPPEDWINDOW,
+                        CW_USEDEFAULT, CW_USEDEFAULT, 640, 400, NULL, NULL, hInst, NULL);
 #endif
 
     ShowWindow(hwnd, nShow);
@@ -3781,5 +3145,4 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow)
     free_media_buffers(&g_win);
     return (int)msg.wParam;
 }
-
 #endif
