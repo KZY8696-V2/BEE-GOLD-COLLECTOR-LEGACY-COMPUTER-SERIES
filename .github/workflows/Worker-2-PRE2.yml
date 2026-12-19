@@ -1,4 +1,4 @@
-name: Build Multi-Target Windows & Convert STARTUP.MP4
+name: Build DOS, Multi-Target Windows & Convert STARTUP.MP4
 
 on:
   push:
@@ -10,6 +10,115 @@ on:
   workflow_dispatch:
 
 jobs:
+  build-dos-djgpp:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare dist directory
+        run: mkdir -p dist
+
+      - name: Install DJGPP toolchain (v3.4 linux64 gcc1220) and FFmpeg
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y curl tar bzip2 unzip ffmpeg python3
+          mkdir -p /opt/djgpp
+          curl -fSL --retry 3 "https://github.com/andrewwutw/build-djgpp/releases/download/v3.4/djgpp-linux64-gcc1220.tar.bz2" -o /tmp/djgpp-linux64-gcc1220.tar.bz2
+          tar -xjf /tmp/djgpp-linux64-gcc1220.tar.bz2 -C /opt/djgpp
+          DJGPP_BIN=$(find /opt/djgpp -maxdepth 4 -type f -name '*djgpp*-gcc' -printf '%h\n' | head -n 1)
+          echo "DJGPP_BIN=${DJGPP_BIN}"
+          test -n "${DJGPP_BIN}"
+          echo "${DJGPP_BIN}" >> "$GITHUB_PATH"
+          DJGPP_CC=$(find "${DJGPP_BIN}" -maxdepth 1 -type f -name '*-gcc' | head -n 1)
+          echo "DJGPP_CC=${DJGPP_CC}" >> "$GITHUB_ENV"
+
+      - name: Convert STARTUP.MP4 to STARTUP.VDO (320x200 VGA Palette)
+        run: |
+          python3 - << 'EOF'
+          import os, subprocess, struct
+
+          if not os.path.exists("STARTUP.MP4"):
+              print("STARTUP.MP4 bulunamadi, video donusumu atlandi.")
+              raise SystemExit(0)
+
+          PALETTE = [
+              (0,   (0x0C, 0x0C, 0x0C)),
+              (2,   (0x22, 0x8B, 0x22)),
+              (4,   (0xD2, 0x23, 0x23)),
+              (6,   (0x73, 0x44, 0x20)),
+              (7,   (0xE0, 0xE8, 0xEE)),
+              (10,  (0x48, 0xC6, 0x40)),
+              (11,  (0x7D, 0xCD, 0xF5)),
+              (14,  (0xFF, 0xD7, 0x00)),
+              (15,  (0xF5, 0xFA, 0xFF)),
+          ]
+
+          cmd = [
+              "ffmpeg", "-y", "-i", "STARTUP.MP4",
+              "-vf", "fps=15,scale=320:200:flags=neighbor",
+              "-frames:v", "180",
+              "-f", "rawvideo", "-pix_fmt", "rgb24",
+              "startup_raw.rgb"
+          ]
+          subprocess.run(cmd, check=True)
+
+          frame_size = 320 * 200 * 3
+          with open("startup_raw.rgb", "rb") as f:
+              raw = f.read()
+
+          frame_count = len(raw) // frame_size
+          lut = {}
+
+          def nearest_vga(r, g, b):
+              key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)
+              if key in lut:
+                  return lut[key]
+              best_idx = 11
+              best_dist = 10**9
+              for idx, (pr, pg, pb) in PALETTE:
+                  d = (r - pr)**2 + (g - pg)**2 + (b - pb)**2
+                  if d < best_dist:
+                      best_dist = d
+                      best_idx = idx
+              lut[key] = best_idx
+              return best_idx
+
+          out_frames = bytearray()
+          for i in range(0, frame_count * frame_size, 3):
+              out_frames.append(nearest_vga(raw[i], raw[i+1], raw[i+2]))
+
+          with open("STARTUP.VDO", "wb") as out:
+              out.write(b"BGCVDO1")
+              out.write(struct.pack("<iii", 320, 200, frame_count))
+              out.write(out_frames)
+
+          os.remove("startup_raw.rgb")
+          print(f"STARTUP.VDO olusturuldu ({frame_count} kare).")
+          EOF
+
+      - name: Build DOS / FreeDOS (bgc_freedos.exe) and bundle CWSDPMI.EXE + STARTUP.VDO
+        run: |
+          set -e
+          SRC="Tester.c"
+          if [ ! -f "$SRC" ]; then
+            SRC=$(ls *.c 2>/dev/null | head -n 1)
+          fi
+          "${DJGPP_CC}" -O2 -D_CRT_SECURE_NO_WARNINGS -DBGC_VAULT_KEY=0x13572468u "$SRC" -o dist/bgc_freedos.exe
+          curl -fSL --retry 3 "https://www.delorie.com/pub/djgpp/current/v2misc/csdpmi7b.zip" -o /tmp/csdpmi7b.zip
+          unzip -jo /tmp/csdpmi7b.zip "bin/CWSDPMI.EXE" -d dist || unzip -jo /tmp/csdpmi7b.zip "*CWSDPMI.EXE" -d dist
+          if [ -f STARTUP.VDO ]; then cp STARTUP.VDO dist/STARTUP.VDO; fi
+          if [ -f STARTUP.MP4 ]; then cp STARTUP.MP4 dist/STARTUP.MP4; fi
+          ls -lh dist/*
+
+      - name: Upload DOS / FreeDOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dos-freedos-djgpp
+          path: dist/*
+
   convert-and-build-mingw:
     runs-on: ubuntu-latest
 
@@ -95,19 +204,18 @@ jobs:
             SRC=$(ls *.c 2>/dev/null | head -n 1)
           fi
 
-          # Win98 Stack Tasmasini Onlemek Icin pixels Dizisini Static Yap
           sed -i 's/unsigned int pixels\[SCR_W \* SCR_H\];/static unsigned int pixels[SCR_W * SCR_H];/g' "$SRC"
+          if ! grep -q "shellapi.h" "$SRC"; then
+            sed -i '0,/#include <windows.h>/s/#include <windows.h>/#include <windows.h>\n#include <shellapi.h>/' "$SRC"
+          fi
 
-          # Win 95 / 98 / ME
           i686-w64-mingw32-gcc "$SRC" -O2 -march=i586 -DWINVER=0x0400 -D_WIN32_WINDOWS=0x0400 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_win95_98_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
           i686-w64-mingw32-gcc "$SRC" -O2 -march=i586 -DWINVER=0x0490 -D_WIN32_WINDOWS=0x0490 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_winme_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
 
-          # NT 4.0 / 2000 / XP
           i686-w64-mingw32-gcc "$SRC" -O2 -march=i586 -DWINVER=0x0400 -D_WIN32_WINNT=0x0400 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_nt40_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
           i686-w64-mingw32-gcc "$SRC" -O2 -DWINVER=0x0500 -D_WIN32_WINNT=0x0500 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.00 -static-libgcc -o dist/bgc_win2000_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
           i686-w64-mingw32-gcc "$SRC" -O2 -DWINVER=0x0501 -D_WIN32_WINNT=0x0501 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.01 -static-libgcc -o dist/bgc_xp_x86_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
 
-          # XP x64 / Server 2003 x64
           x86_64-w64-mingw32-gcc "$SRC" -O2 -m64 -DWINVER=0x0502 -D_WIN32_WINNT=0x0502 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.02 -static-libgcc -o dist/bgc_xp_2003_x64_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
 
           if [ -f STARTUP.VDO ]; then cp STARTUP.VDO dist/STARTUP.VDO; fi
