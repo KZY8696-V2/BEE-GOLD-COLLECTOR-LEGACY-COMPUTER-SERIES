@@ -205,18 +205,15 @@ jobs:
           fi
 
           sed -i 's/unsigned int pixels\[SCR_W \* SCR_H\];/static unsigned int pixels[SCR_W * SCR_H];/g' "$SRC"
-          if ! grep -q "shellapi.h" "$SRC"; then
-            sed -i '0,/#include <windows.h>/s/#include <windows.h>/#include <windows.h>\n#include <shellapi.h>/' "$SRC"
-          fi
 
-          i686-w64-mingw32-gcc "$SRC" -O2 -march=i586 -DWINVER=0x0400 -D_WIN32_WINDOWS=0x0400 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_win95_98_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
-          i686-w64-mingw32-gcc "$SRC" -O2 -march=i586 -DWINVER=0x0490 -D_WIN32_WINDOWS=0x0490 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_winme_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
+          i686-w64-mingw32-gcc -include shellapi.h "$SRC" -O2 -march=i586 -DWINVER=0x0400 -D_WIN32_WINDOWS=0x0400 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_win95_98_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
+          i686-w64-mingw32-gcc -include shellapi.h "$SRC" -O2 -march=i586 -DWINVER=0x0490 -D_WIN32_WINDOWS=0x0490 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_winme_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
 
-          i686-w64-mingw32-gcc "$SRC" -O2 -march=i586 -DWINVER=0x0400 -D_WIN32_WINNT=0x0400 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_nt40_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
-          i686-w64-mingw32-gcc "$SRC" -O2 -DWINVER=0x0500 -D_WIN32_WINNT=0x0500 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.00 -static-libgcc -o dist/bgc_win2000_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
-          i686-w64-mingw32-gcc "$SRC" -O2 -DWINVER=0x0501 -D_WIN32_WINNT=0x0501 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.01 -static-libgcc -o dist/bgc_xp_x86_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
+          i686-w64-mingw32-gcc -include shellapi.h "$SRC" -O2 -march=i586 -DWINVER=0x0400 -D_WIN32_WINNT=0x0400 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:4.0 -static-libgcc -o dist/bgc_nt40_mingw.exe -lgdi32 -lwinmm -luser32 -lwsock32 -lshell32
+          i686-w64-mingw32-gcc -include shellapi.h "$SRC" -O2 -DWINVER=0x0500 -D_WIN32_WINNT=0x0500 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.00 -static-libgcc -o dist/bgc_win2000_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
+          i686-w64-mingw32-gcc -include shellapi.h "$SRC" -O2 -DWINVER=0x0501 -D_WIN32_WINNT=0x0501 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.01 -static-libgcc -o dist/bgc_xp_x86_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
 
-          x86_64-w64-mingw32-gcc "$SRC" -O2 -m64 -DWINVER=0x0502 -D_WIN32_WINNT=0x0502 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.02 -static-libgcc -o dist/bgc_xp_2003_x64_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
+          x86_64-w64-mingw32-gcc -include shellapi.h "$SRC" -O2 -m64 -DWINVER=0x0502 -D_WIN32_WINNT=0x0502 -DBGC_VAULT_KEY=0x13572468u -mwindows -Wl,--subsystem,windows:5.02 -static-libgcc -o dist/bgc_xp_2003_x64_mingw.exe -lgdi32 -lwinmm -luser32 -lws2_32 -lshell32
 
           if [ -f STARTUP.VDO ]; then cp STARTUP.VDO dist/STARTUP.VDO; fi
           if [ -f STARTUP.MP4 ]; then cp STARTUP.MP4 dist/STARTUP.MP4; fi
